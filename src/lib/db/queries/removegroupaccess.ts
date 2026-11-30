@@ -1,0 +1,16 @@
+import { and, eq, sql } from "drizzle-orm";
+import { db } from "../index.js";
+import { Group, groups, User } from "../schema.js";
+
+
+
+export async function removeGroupAccess(user: User, group: Group) {
+    return await db
+    .update(groups)
+    .set({ accessIds: sql`array_remove(${groups.accessIds}, ${user.id}::uuid)`})
+    .where(and(
+        eq(groups.id, group.id),
+        sql`(${user.id}::uuid = ANY(${groups.accessIds}))`,
+    ))
+    .returning();
+}

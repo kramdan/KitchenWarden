@@ -53,9 +53,10 @@ export const groups = pgTable("groups", {
     .$onUpdate(() => new Date()),
   name: text("name").notNull(),
   userId: uuid("user_id").notNull().references(():AnyPgColumn => users.id, {onDelete: "cascade"}),
-  foodIds: uuid("food_id").array().references((): AnyPgColumn => foodItems.id).default(sql`'{}'::uuid[]`),
-  accessIds: uuid("access_ids").array().references(():AnyPgColumn => users.id).default(sql`'{}'::uuid[]`),
+  accessIds: uuid("access_ids").array().notNull().default(sql`'{}'::uuid[]`),
 });
+
+export type Group = typeof groups.$inferSelect;
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom().notNull(),
