@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { 
+    AnyPgColumn,
   boolean,
   check,
   date,
@@ -51,6 +52,9 @@ export const groups = pgTable("groups", {
     .defaultNow()
     .$onUpdate(() => new Date()),
   name: text("name").notNull(),
+  userId: uuid("user_id").notNull().references(():AnyPgColumn => users.id, {onDelete: "cascade"}),
+  foodIds: uuid("food_id").array().references((): AnyPgColumn => foodItems.id).default(sql`'{}'::uuid[]`),
+  accessIds: uuid("access_ids").array().references(():AnyPgColumn => users.id).default(sql`'{}'::uuid[]`),
 });
 
 export const users = pgTable("users", {
@@ -66,10 +70,6 @@ export const users = pgTable("users", {
   phoneNumber: numeric("phone_number").unique(),
   password: text("password"),
   // Each user has exactly one primary group, which they own and cannot leave.
-  primaryGroupId: uuid("primary_group_id")
-    .notNull()
-    .unique()
-    .references(() => groups.id, { onDelete: "restrict" }),
 }, (table) => [
   unique("users_full_name_key").on(table.firstName, table.lastName),
   check("users_first_name_format", sql`${table.firstName} ~ '^[a-z]+$'`),
@@ -78,26 +78,6 @@ export const users = pgTable("users", {
 ]);
 
 export type User = typeof users.$inferSelect;
-
-// Membership: links users to groups, with a role in each group. A user belongs to their primary
-// group and may join others.
-export const userGroups = pgTable(
-  "user_groups",
-  {
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    groupId: uuid("group_id")
-      .notNull()
-      .references(() => groups.id, { onDelete: "cascade" }),
-    role: groupRoleEnum("role").notNull(),
-    createdAt: timestamp("created_at").notNull().defaultNow(),
-  },
-  (table) => [
-    primaryKey({ columns: [table.userId, table.groupId] }),
-    index("user_groups_group_id_idx").on(table.groupId),
-  ],
-);
 
 // expires_at is the time after which a session is invalid; src/lib/auth/session.ts sets it on
 // create and refresh. The expired flag is set when a request finds the session past that time.
@@ -129,15 +109,12 @@ export const foodItems = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
-
+    groupId: uuid("group_id").notNull().references((): AnyPgColumn => groups.id, {onDelete: "cascade"}),
     name: text("name").notNull(), // not unique: same food can exist in multiple batches
     foodType: foodTypeEnum("food_type").notNull(),
     amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
     unit: amountUnitEnum("unit").notNull(),
     expiresAt: date("expires_at").notNull(),
-    groupId: uuid("group_id")
-      .notNull()
-      .references(() => groups.id, { onDelete: "cascade" }),
     allergens: text("allergens").array().notNull().default(sql`'{}'::text[]`),
     dietaryInfo: text("dietary_info").array().notNull().default(sql`'{}'::text[]`),
     notes: text("notes"),
@@ -145,7 +122,6 @@ export const foodItems = pgTable(
   (table) => [
     check("food_items_amount_positive", sql`${table.amount} > 0`),
     index("food_items_expires_at_idx").on(table.expiresAt),
-    index("food_items_group_id_idx").on(table.groupId),
     index("food_items_allergens_idx").using("gin", table.allergens),
   ],
 );
