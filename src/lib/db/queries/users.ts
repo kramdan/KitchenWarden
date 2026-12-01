@@ -22,7 +22,7 @@ export async function createUser(firstName: string, lastName: string, email: str
         await tx
         .insert(groups)
         .values({
-            name: `${firstName}'s Pantry`,
+            name: `Pantry`,
             userId: user.id
         });
     });

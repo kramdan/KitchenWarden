@@ -1,0 +1,2 @@
+ALTER TABLE "groups" ADD CONSTRAINT "groups_name_format" CHECK ("groups"."name" ~ '^[A-Za-z0-9 ''"#&,]+$');--> statement-breakpoint
+ALTER TABLE "groups" ADD CONSTRAINT "groups_name_length" CHECK (char_length("groups"."name") <= 32);

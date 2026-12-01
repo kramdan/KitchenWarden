@@ -54,7 +54,10 @@ export const groups = pgTable("groups", {
   name: text("name").notNull(),
   userId: uuid("user_id").notNull().references(():AnyPgColumn => users.id, {onDelete: "cascade"}),
   accessIds: uuid("access_ids").array().notNull().default(sql`'{}'::uuid[]`),
-});
+}, (table) => [
+  check("groups_name_format", sql`${table.name} ~ '^[A-Za-z0-9 ''"#&,]+$'`),
+  check("groups_name_length", sql`char_length(${table.name}) <= 32`),
+]);
 
 export type Group = typeof groups.$inferSelect;
 
