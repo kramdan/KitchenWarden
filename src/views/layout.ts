@@ -35,6 +35,7 @@ function renderHeader(nav?: SignedInNav): string {
         <div class="menu-panel">
           <a href="/account">Account</a>
           <a href="/pantry">Pantry</a>
+          <a href="/group">Group</a>
           <form method="post" action="/auth/logout">
             <input type="hidden" name="csrf_token" value="${escapeHtml(nav.csrfToken)}">
             <button class="menu-item" type="submit">Sign out</button>

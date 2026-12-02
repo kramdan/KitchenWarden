@@ -54,6 +54,9 @@ export const groups = pgTable("groups", {
   name: text("name").notNull(),
   userId: uuid("user_id").notNull().references(():AnyPgColumn => users.id, {onDelete: "cascade"}),
   accessIds: uuid("access_ids").array().notNull().default(sql`'{}'::uuid[]`),
+  // True for a user's initial group, created with the account. It cannot be deleted; groups
+  // created later are false and can be. Existing rows are all initial groups, hence the default.
+  isPrimary: boolean("is_primary").notNull().default(true),
 }, (table) => [
   check("groups_name_format", sql`${table.name} ~ '^[A-Za-z0-9 ''"#&,]+$'`),
   check("groups_name_length", sql`char_length(${table.name}) <= 32`),

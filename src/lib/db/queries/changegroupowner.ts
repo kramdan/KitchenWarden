@@ -18,7 +18,8 @@ export async function changeGroupOwner(original: User, newOwner: User, group: Gr
     })
     .where(and(
         eq(groups.userId, original.id),
-        eq(groups.id, group.id)
+        eq(groups.id, group.id),
+        eq(groups.isPrimary, false)
     ))
     .returning();
 }

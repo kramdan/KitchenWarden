@@ -209,3 +209,157 @@ dd {
     grid-column: 1 / -1;
   }
 }
+
+.field select {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--card);
+}
+
+.button:disabled,
+.button.danger:disabled {
+  background: #999;
+  cursor: not-allowed;
+}
+
+.button.danger {
+  background: var(--error);
+}
+
+/* Group page: members on the left, group settings in the centre, your groups on the right.
+   Each column scrolls on its own when the window is too short to show it whole. */
+main:has(> .group-page) {
+  max-width: 72rem;
+}
+
+.group-page {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(18rem, 2fr) minmax(11rem, 1fr);
+  gap: 1rem;
+  height: calc(100vh - 9rem);
+  min-height: 24rem;
+  margin-top: 1rem;
+  text-align: left;
+}
+
+.group-side,
+.group-center {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.group-side {
+  margin-top: 0;
+}
+
+.group-side h3,
+.group-center h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.group-side ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.group-side li {
+  padding: 0.4rem 0;
+  border-bottom: 1px solid #eee;
+  overflow-wrap: anywhere;
+}
+
+.group-side a {
+  color: var(--accent);
+}
+
+.group-side .current {
+  font-weight: 700;
+}
+
+.group-side-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.group-side-header h2 {
+  margin: 0;
+}
+
+/* The selector is more specific than .group-side a so the accent colour does not override it. */
+.group-side .add-group {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.4rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 1.25rem;
+  line-height: 1;
+  text-decoration: none;
+}
+
+.badge {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0 0.4rem;
+  border-radius: 0.25rem;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+}
+
+.group-title {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.group-cards {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.group-cards > .card {
+  margin-top: 0;
+}
+
+.group-center {
+  text-align: center;
+}
+
+.group-center fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.group-center fieldset:disabled {
+  opacity: 0.45;
+}
+
+@media (max-width: 47.99rem) {
+  .group-page {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 0;
+  }
+
+  .group-side {
+    max-height: 16rem;
+  }
+
+  .group-center {
+    overflow: visible;
+  }
+}

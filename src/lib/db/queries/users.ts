@@ -23,7 +23,9 @@ export async function createUser(firstName: string, lastName: string, email: str
         .insert(groups)
         .values({
             name: `Pantry`,
-            userId: user.id
+            userId: user.id,
+            isPrimary: true
         });
+        return user;
     });
 }

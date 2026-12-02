@@ -1,1 +1,0 @@
-ALTER TABLE "groups" ALTER COLUMN "access_ids" SET NOT NULL;

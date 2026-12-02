@@ -12,6 +12,7 @@ import { createAuthRouter } from "./routes/auth.js";
 import { createAccountRouter } from "./routes/account.js";
 import { createDevRouter } from "./routes/dev.js";
 import { createPantryRouter } from "./routes/pantry.js";
+import { createGroupRouter } from "./routes/group.js";
 
 export function createApp(deps: Dependencies): express.Express {
 
@@ -83,6 +84,7 @@ export function createApp(deps: Dependencies): express.Express {
     app.use(createAuthRouter(deps));
     app.use(createAccountRouter(deps));
     app.use(createPantryRouter(deps));
+    app.use(createGroupRouter(deps));
 
 // At this point if no page has been found, sending a 404 error page
     app.use((_req, res) => {
