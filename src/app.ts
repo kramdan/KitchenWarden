@@ -46,7 +46,13 @@ export function createApp(deps: Dependencies): express.Express {
     // Make load shedder here
     // Make rate limiter here
 
-    // Put well-known page here
+    app.get("/.well-known/security.txt", (_req, res) => {
+        const rfcTS: Date = new Date;
+        res.type("text/plain");
+        res.send(`Contact: mailto:
+Policy: https://kitchenwarden.com/security-policy
+Expires: ${rfcTS.toISOString()}`);
+    });
 
     // Begin route initializations
     const assetsDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "assets");
