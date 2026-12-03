@@ -1,0 +1,1 @@
+ALTER TABLE "food_items" ADD CONSTRAINT "food_items_name" CHECK ("food_items"."name" ~ '^[A-Za-z]+( [A-Za-z]+)*$');

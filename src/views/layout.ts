@@ -45,9 +45,13 @@ function renderHeader(nav?: SignedInNav): string {
     </nav>`;
 }
 
-export function renderPage(title: string, body: string, nav?: SignedInNav): string {
+// An inline script for one page. The nonce must match the one the CSP header carries (app.ts).
+export type PageScript = { nonce: string; code: string };
+
+export function renderPage(title: string, body: string, nav?: SignedInNav, script?: PageScript): string {
   const documentTitle =
     title === "Kitchen Warden" ? title : `${title} - Kitchen Warden`;
+  const scriptTag = script ? `<script nonce="${escapeHtml(script.nonce)}">${script.code}</script>` : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -63,6 +67,7 @@ export function renderPage(title: string, body: string, nav?: SignedInNav): stri
     <main>
       ${body}
     </main>
+    ${scriptTag}
   </body>
 </html>`;
 }

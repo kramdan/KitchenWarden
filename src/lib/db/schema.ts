@@ -128,6 +128,7 @@ export const foodItems = pgTable(
   },
   (table) => [
     check("food_items_amount_positive", sql`${table.amount} > 0`),
+    check("food_items_name", sql`${table.name} ~ '^[A-Za-z]+( [A-Za-z]+)*$'`),
     index("food_items_expires_at_idx").on(table.expiresAt),
     index("food_items_allergens_idx").using("gin", table.allergens),
   ],
