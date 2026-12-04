@@ -137,7 +137,7 @@ function pantryPath(groupId: string, foods: string[] = []): string {
 }
 
 function backLink(groupId: string): string {
-  return `<p class="page-action"><a class="button-link" href="${escapeHtml(pantryPath(groupId))}">Back to pantry</a></p>`;
+  return `<p class="page-action"><a class="button-link" href="${escapeHtml(pantryPath(groupId))}">Back</a></p>`;
 }
 
 function errorLine(error: string | undefined): string {
@@ -608,7 +608,7 @@ export function renderDeletePage(input: DeletePageInput): string {
             </li>`,
           )
           .join("")}</ul>
-        <button class="button danger" type="submit">Review removal</button>
+        <button class="button danger" type="submit">Confirm</button>
       </form>`;
 
   return renderPage(

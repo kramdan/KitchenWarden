@@ -13,6 +13,7 @@ import { createAccountRouter } from "./routes/account.js";
 import { createDevRouter } from "./routes/dev.js";
 import { createPantryRouter } from "./routes/pantry.js";
 import { createGroupRouter } from "./routes/group.js";
+import { createRecipeRouter } from "./routes/recipe.js";
 
 export function createApp(deps: Dependencies): express.Express {
 
@@ -91,6 +92,7 @@ Expires: ${rfcTS.toISOString()}`);
     app.use(createAccountRouter(deps));
     app.use(createPantryRouter(deps));
     app.use(createGroupRouter(deps));
+    app.use(createRecipeRouter(deps));
 
 // At this point if no page has been found, sending a 404 error page
     app.use((_req, res) => {
