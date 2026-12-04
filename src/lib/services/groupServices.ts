@@ -8,14 +8,30 @@ import { setGroupName } from "../db/queries/setgroupname.js";
 import { getUser } from "../db/queries/userget.js";
 import { usersGetByIds } from "../db/queries/usersbyids.js";
 import type { Group, User } from "../db/schema.js";
-
-// A rule violation. The message is written to be shown to the user as-is.
-export class GroupError extends Error {}
+import {
+  alreadyInGroup,
+  CHOOSE_NEW_OWNER,
+  CONFIRM_GROUP_NAME,
+  ENTER_FIRST_AND_LAST_NAME,
+  ENTER_GROUP_NAME,
+  GROUP_NAME_CHARACTERS,
+  GROUP_NAME_UNCHANGED,
+  GROUP_NOT_FOUND,
+  GROUP_OWNER_ONLY,
+  GroupError,
+  groupNameTooLong,
+  INITIAL_GROUP_NO_DELETE,
+  INITIAL_GROUP_NO_OWNER_CHANGE,
+  NAME_LETTERS_ONLY,
+  noUserNamed,
+  NOT_A_GROUP_MEMBER,
+  OWNER_NOT_CHANGED,
+  USER_NO_LONGER_EXISTS,
+} from "../../errors.js";
+import { MAX_GROUP_NAME_LENGTH } from "../limits.js";
 
 // Same rule as account names: single words of lowercase ASCII letters.
 const NAME_REGEX = /^[a-z]+$/;
-
-export const MAX_GROUP_NAME_LENGTH = 32;
 
 // The same characters the groups_name_format check allows.
 export const GROUP_NAME_REGEX = /^[A-Za-z0-9 '"#&,]+$/;
@@ -36,6 +52,12 @@ export async function listGroups(user: User): Promise<GroupLists> {
   };
 }
 
+// The group to show: the requested one when the user can see it, else the first owned group,
+// then the first joined group.
+export function selectGroup(lists: GroupLists, groupId: string | undefined): Group | undefined {
+  return [...lists.owned, ...lists.joined].find((g) => g.id === groupId) ?? lists.owned[0] ?? lists.joined[0];
+}
+
 // Returns the group only when the user owns it. A group the user merely belongs to is
 // reported as read-only, and anything else as not found.
 async function ownedGroup(user: User, groupId: string): Promise<Group> {
@@ -45,19 +67,16 @@ async function ownedGroup(user: User, groupId: string): Promise<Group> {
     return group;
   }
   if (joined.some((g) => g.id === groupId)) {
-    throw new GroupError("Only the group owner can change this group.");
+    throw new GroupError(GROUP_OWNER_ONLY);
   }
-  throw new GroupError("Group not found.");
+  throw new GroupError(GROUP_NOT_FOUND);
 }
 
 // Loads the side lists and the selected group. Without a valid selection, the first owned
 // group is shown, then the first joined group.
 export async function loadGroupPage(user: User, groupId: string | undefined): Promise<GroupPage> {
   const lists = await listGroups(user);
-  const group =
-    [...lists.owned, ...lists.joined].find((g) => g.id === groupId) ??
-    lists.owned[0] ??
-    lists.joined[0];
+  const group = selectGroup(lists, groupId);
   if (!group) {
     return lists;
   }
@@ -76,13 +95,13 @@ export async function loadGroupPage(user: User, groupId: string | undefined): Pr
 export function parseGroupName(input: string): string {
   const name = input.trim();
   if (!name) {
-    throw new GroupError("Enter a group name.");
+    throw new GroupError(ENTER_GROUP_NAME);
   }
   if (name.length > MAX_GROUP_NAME_LENGTH) {
-    throw new GroupError(`Group names can be at most ${MAX_GROUP_NAME_LENGTH} characters.`);
+    throw new GroupError(groupNameTooLong(MAX_GROUP_NAME_LENGTH));
   }
   if (!GROUP_NAME_REGEX.test(name)) {
-    throw new GroupError("Group names may use letters, numbers, spaces, and these characters: ' \" # & ,");
+    throw new GroupError(GROUP_NAME_CHARACTERS);
   }
   return name;
 }
@@ -91,7 +110,7 @@ export async function renameGroup(user: User, groupId: string, input: string): P
   const group = await ownedGroup(user, groupId);
   const name = parseGroupName(input);
   if (name === group.name) {
-    throw new GroupError("Name matches the current name.");
+    throw new GroupError(GROUP_NAME_UNCHANGED);
   }
   await setGroupName(group, name);
 }
@@ -107,17 +126,17 @@ export async function addMember(user: User, groupId: string, firstInput: string,
   const firstName = firstInput.trim().toLowerCase();
   const lastName = lastInput.trim().toLowerCase();
   if (!firstName || !lastName) {
-    throw new GroupError("Enter a first name and a last name.");
+    throw new GroupError(ENTER_FIRST_AND_LAST_NAME);
   }
   if (!NAME_REGEX.test(firstName) || !NAME_REGEX.test(lastName)) {
-    throw new GroupError("Names may only contain letters (a-z).");
+    throw new GroupError(NAME_LETTERS_ONLY);
   }
   const target = await getUser(firstName, lastName);
   if (!target) {
-    throw new GroupError(`No user named "${firstName} ${lastName}".`);
+    throw new GroupError(noUserNamed(firstName, lastName));
   }
   if (target.id === group.userId || group.accessIds.includes(target.id)) {
-    throw new GroupError(`${firstName} ${lastName} is already in this group.`);
+    throw new GroupError(alreadyInGroup(firstName, lastName));
   }
   await giveGroupAccess(target, group);
 }
@@ -125,11 +144,11 @@ export async function addMember(user: User, groupId: string, firstInput: string,
 export async function removeMember(user: User, groupId: string, memberId: string): Promise<void> {
   const group = await ownedGroup(user, groupId);
   if (!group.accessIds.includes(memberId)) {
-    throw new GroupError("That user is not a member of this group.");
+    throw new GroupError(NOT_A_GROUP_MEMBER);
   }
   const [member] = await usersGetByIds([memberId]);
   if (!member) {
-    throw new GroupError("That user no longer exists.");
+    throw new GroupError(USER_NO_LONGER_EXISTS);
   }
   await removeGroupAccess(member, group);
 }
@@ -138,18 +157,18 @@ export async function removeMember(user: User, groupId: string, memberId: string
 export async function changeOwner(user: User, groupId: string, newOwnerId: string): Promise<void> {
   const group = await ownedGroup(user, groupId);
   if (group.isPrimary) {
-    throw new GroupError("The initial group cannot change owner.");
+    throw new GroupError(INITIAL_GROUP_NO_OWNER_CHANGE);
   }
   if (!group.accessIds.includes(newOwnerId)) {
-    throw new GroupError("Choose a member of this group as the new owner.");
+    throw new GroupError(CHOOSE_NEW_OWNER);
   }
   const [newOwner] = await usersGetByIds([newOwnerId]);
   if (!newOwner) {
-    throw new GroupError("That user no longer exists.");
+    throw new GroupError(USER_NO_LONGER_EXISTS);
   }
   const updated = await changeGroupOwner(user, newOwner, group);
   if (!updated?.length) {
-    throw new GroupError("The owner could not be changed. Reload the page and try again.");
+    throw new GroupError(OWNER_NOT_CHANGED);
   }
 }
 
@@ -158,10 +177,10 @@ export async function changeOwner(user: User, groupId: string, newOwnerId: strin
 export async function removeGroup(user: User, groupId: string, confirmation: string): Promise<void> {
   const group = await ownedGroup(user, groupId);
   if (group.isPrimary) {
-    throw new GroupError("A user's initial group cannot be deleted.");
+    throw new GroupError(INITIAL_GROUP_NO_DELETE);
   }
   if (confirmation.trim() !== group.name) {
-    throw new GroupError("Type the group name exactly to confirm deletion.");
+    throw new GroupError(CONFIRM_GROUP_NAME);
   }
   await deleteGroup(user, group);
 }

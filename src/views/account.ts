@@ -1,4 +1,5 @@
-import { escapeHtml, renderPage, versionedAssetUrl } from "./layout.js";
+import { CONFIRM_PASSWORD_JS, csrfField, errorLine, escapeHtml, noticeLine, renderPage } from "./layout.js";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../lib/limits.js";
 
 // The fields this page needs. The password hash never reaches a view.
 export type AccountView = {
@@ -15,13 +16,11 @@ export type AccountPageInput = {
   error?: string;
 };
 
-const CONFIRM_PASSWORD_JS = versionedAssetUrl("confirm-password.js", "aesthetics");
-
 export function renderAccountPage(input: AccountPageInput): string {
   const { user } = input;
-  const csrf = `<input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">`;
-  const notice = input.notice ? `<p class="note" role="status">${escapeHtml(input.notice)}</p>` : "";
-  const error = input.error ? `<p class="error" role="alert">${escapeHtml(input.error)}</p>` : "";
+  const csrf = csrfField(input.csrfToken);
+  const notice = noticeLine(input.notice);
+  const error = errorLine(input.error);
   const phone = user.phoneNumber ? escapeHtml(user.phoneNumber) : "Not set";
 
   return renderPage(
@@ -71,11 +70,11 @@ export function renderAccountPage(input: AccountPageInput): string {
         </label>
         <label class="field">
           New password
-          <input type="password" id="password" name="new_password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <input type="password" id="password" name="new_password" autocomplete="new-password" minlength="${MIN_PASSWORD_LENGTH}" maxlength="${MAX_PASSWORD_LENGTH}" required>
         </label>
         <label class="field">
           Confirm new password
-          <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="128" required>
+          <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="${MIN_PASSWORD_LENGTH}" maxlength="${MAX_PASSWORD_LENGTH}" required>
         </label>
         <button class="button" type="submit">Change password</button>
       </form>

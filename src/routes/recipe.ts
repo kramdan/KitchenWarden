@@ -2,6 +2,7 @@ import express, { type Request, type Response } from "express";
 import type { Dependencies } from "../dependencies.js";
 import { requireSession } from "../lib/auth/middleware.js";
 import type { User } from "../lib/db/schema.js";
+import { formText } from "../lib/requestFields.js";
 import { loadRecipePage, type RecipeQuery } from "../lib/services/recipeServices.js";
 import { type RecipePageInput, renderRecipePage } from "../views/recipe.js";
 
@@ -10,13 +11,9 @@ const NOTICES = new Map<string, string>([
     ["removed", "Recipe removed"],
 ]);
 
-function queryText(value: unknown): string{
-    return typeof value === "string" ? value : "";
-}
-
 function recipeQuery(query: Request["query"]): RecipeQuery {
     return {
-        groupId: queryText(query.group),
+        groupId: formText(query.group),
     }
 }
 
@@ -39,7 +36,7 @@ export function createRecipeRouter(deps: Dependencies): express.Router {
     const router = express.Router();
 
     router.get("/recipe", requireSession, async (req: Request, res: Response) => {
-        const notice = NOTICES.get(queryText(req.query.notice) ?? "");
+        const notice = NOTICES.get(formText(req.query.notice));
         const locals = { csrfToken: res.locals.csrfToken, cspNonce: res.locals.cspNonce };
         res.type("html").send(await listPage(res.locals.user, locals, recipeQuery(req.query), { notice }));
     });

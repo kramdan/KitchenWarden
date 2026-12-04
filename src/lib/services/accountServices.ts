@@ -5,9 +5,26 @@ import { setPhone } from "../db/queries/setPhone.js";
 import { setPassword } from "../db/queries/setPassword.js";
 import { deleteUsers } from "../db/queries/userdelete.js";
 import type { User } from "../db/schema.js";
-import { hashPassword, MAX_PASSWORD_LENGTH, verifyPassword } from "../password.js";
-
-export const MIN_PASSWORD_LENGTH = 12;
+import { hashPassword, verifyPassword } from "../password.js";
+import {
+  AccountError,
+  alreadyRegistered,
+  EMAIL_IN_USE,
+  EMAIL_UNCHANGED,
+  ENTER_FULL_NAME_SPACED,
+  ENTER_VALID_EMAIL,
+  ENTER_YOUR_NAME,
+  NAME_LETTERS_ONLY,
+  NOT_A_VALID_EMAIL,
+  NOT_A_VALID_PHONE,
+  PASSWORD_INCORRECT,
+  passwordLengthRule,
+  PHONE_IN_USE,
+  PHONE_UNCHANGED,
+  SET_PASSWORD_BEFORE_DELETE,
+  SET_PASSWORD_FIRST,
+} from "../../errors.js";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../limits.js";
 
 // Names are single words of ASCII letters. They are stored in lowercase.
 export const NAME_REGEX = /^[a-z]+$/;
@@ -18,9 +35,6 @@ export const EMAIL_REGEX = /^[A-Za-z0-9_%+-]+(?:\.[A-Za-z0-9_%+-]+)*@(?:[A-Za-z0
 
 // Ten digits with no country code (e.g. 7036878555). Area code and exchange must start with 2-9.
 export const PHONE_REGEX = /^[2-9]\d{2}[2-9]\d{6}$/;
-
-// A rule violation. The message is written to be shown to the user as-is.
-export class AccountError extends Error {}
 
 export type FullName = { firstName: string; lastName: string };
 
@@ -36,20 +50,18 @@ export type NewAccount = {
 export function parseFullName(input: string): FullName {
   const parts = input.trim().toLowerCase().split(/\s+/);
   if (parts.length !== 2) {
-    throw new AccountError("Enter a first name and a last name, separated by a space.");
+    throw new AccountError(ENTER_FULL_NAME_SPACED);
   }
   const [firstName, lastName] = parts;
   if (!NAME_REGEX.test(firstName) || !NAME_REGEX.test(lastName)) {
-    throw new AccountError("Names may only contain letters (a-z).");
+    throw new AccountError(NAME_LETTERS_ONLY);
   }
   return { firstName, lastName };
 }
 
 function assertPasswordLength(password: string): void {
   if (password.length < MIN_PASSWORD_LENGTH || password.length > MAX_PASSWORD_LENGTH) {
-    throw new AccountError(
-      `Password does not meet the length requirements: ${MIN_PASSWORD_LENGTH}-${MAX_PASSWORD_LENGTH} char length`,
-    );
+    throw new AccountError(passwordLengthRule(MIN_PASSWORD_LENGTH, MAX_PASSWORD_LENGTH));
   }
 }
 
@@ -58,25 +70,25 @@ export async function registerAccount(input: NewAccount): Promise<User> {
   const firstName = input.firstName.trim().toLowerCase();
   const lastName = input.lastName.trim().toLowerCase();
   if (!firstName || !lastName) {
-    throw new AccountError("Enter your first and last name.");
+    throw new AccountError(ENTER_YOUR_NAME);
   }
   if (!NAME_REGEX.test(firstName) || !NAME_REGEX.test(lastName)) {
-    throw new AccountError("Names may only contain letters (a-z).");
+    throw new AccountError(NAME_LETTERS_ONLY);
   }
   const email = input.email.trim().toLowerCase();
   if (!EMAIL_REGEX.test(email)) {
-    throw new AccountError("Enter a valid email address.");
+    throw new AccountError(ENTER_VALID_EMAIL);
   }
   assertPasswordLength(input.password);
   if (await getUserByEmail(email)) {
-    throw new AccountError("Email is already in use.");
+    throw new AccountError(EMAIL_IN_USE);
   }
   if (await getUser(firstName, lastName)) {
-    throw new AccountError(`"${firstName} ${lastName}" is already registered.`);
+    throw new AccountError(alreadyRegistered(firstName, lastName));
   }
   const created = await createUser(firstName, lastName, email, await hashPassword(input.password));
   if (!created) {
-    throw new AccountError(`"${firstName} ${lastName}" is already registered.`);
+    throw new AccountError(alreadyRegistered(firstName, lastName));
   }
   return created;
 }
@@ -107,7 +119,7 @@ export async function changePassword(
   assertPasswordLength(newPassword);
   if (user.password) {
     if (currentPassword === undefined || !(await verifyPassword(currentPassword, user.password))) {
-      throw new AccountError("Current password is incorrect");
+      throw new AccountError(PASSWORD_INCORRECT);
     }
   }
   await setPassword(user, await hashPassword(newPassword));
@@ -115,20 +127,20 @@ export async function changePassword(
 
 export async function changeEmail(user: User, newEmail: string): Promise<User> {
   if (!user.password) {
-    throw new AccountError("Set a password first");
+    throw new AccountError(SET_PASSWORD_FIRST);
   }
   const email = newEmail.trim().toLowerCase();
   if (!EMAIL_REGEX.test(email)) {
-    throw new AccountError("Not a valid email");
+    throw new AccountError(NOT_A_VALID_EMAIL);
   }
   if (email === user.email) {
-    throw new AccountError("Email already matches");
+    throw new AccountError(EMAIL_UNCHANGED);
   }
   try {
     return await setEmail(user, email);
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw new AccountError("Email is already in use.");
+      throw new AccountError(EMAIL_IN_USE);
     }
     throw error;
   }
@@ -136,20 +148,20 @@ export async function changeEmail(user: User, newEmail: string): Promise<User> {
 
 export async function changePhone(user: User, newPhone: string): Promise<User> {
   if (!user.password) {
-    throw new AccountError("Set a password first");
+    throw new AccountError(SET_PASSWORD_FIRST);
   }
   const phone = newPhone.trim();
   if (user.phoneNumber === phone) {
-    throw new AccountError("Phone number matches");
+    throw new AccountError(PHONE_UNCHANGED);
   }
   if (!PHONE_REGEX.test(phone)) {
-    throw new AccountError("Not a valid phone number");
+    throw new AccountError(NOT_A_VALID_PHONE);
   }
   try {
     return await setPhone(user, phone);
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw new AccountError("Phone number is already in use.");
+      throw new AccountError(PHONE_IN_USE);
     }
     throw error;
   }
@@ -157,10 +169,10 @@ export async function changePhone(user: User, newPhone: string): Promise<User> {
 
 export async function deleteAccount(user: User, currentPassword: string): Promise<void> {
   if (!user.password) {
-    throw new AccountError("Set a password before deleting this account.");
+    throw new AccountError(SET_PASSWORD_BEFORE_DELETE);
   }
   if (!(await verifyPassword(currentPassword, user.password))) {
-    throw new AccountError("Current password is incorrect");
+    throw new AccountError(PASSWORD_INCORRECT);
   }
   await deleteUsers(user);
 }

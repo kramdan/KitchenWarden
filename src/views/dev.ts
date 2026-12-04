@@ -1,4 +1,4 @@
-import { escapeHtml, renderPage } from "./layout.js";
+import { csrfField, escapeHtml, renderPage } from "./layout.js";
 
 // Dev-only pages. These are served only when dev tools are enabled.
 export function renderDevResetPage(input: { csrfToken: string }): string {
@@ -7,7 +7,7 @@ export function renderDevResetPage(input: { csrfToken: string }): string {
     `<h1>Dev reset</h1>
   <p class="subtitle">This deletes every user account.</p>
   <form method="post" action="/reset">
-    <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
+    ${csrfField(input.csrfToken)}
     <button class="button" type="submit">Delete all users</button>
   </form>`,
   );

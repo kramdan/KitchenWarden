@@ -1,4 +1,5 @@
-import { escapeHtml, renderPage } from "./layout.js";
+import { csrfField, errorLine, escapeHtml, noticeLine, renderPage } from "./layout.js";
+import { MAX_GROUP_NAME_LENGTH } from "../lib/limits.js";
 
 export type GroupLink = { id: string; name: string };
 
@@ -50,8 +51,8 @@ export type NewGroupPageInput = {
 
 // The form for a new group. Cancel returns to the group page and changes nothing.
 export function renderNewGroupPage(input: NewGroupPageInput): string {
-  const csrf = `<input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">`;
-  const error = input.error ? `<p class="error" role="alert">${escapeHtml(input.error)}</p>` : "";
+  const csrf = csrfField(input.csrfToken);
+  const error = errorLine(input.error);
   return renderPage(
     "New group",
     `<p class="eyebrow">Groups</p>
@@ -61,8 +62,8 @@ export function renderNewGroupPage(input: NewGroupPageInput): string {
     <form method="post" action="/group/new">
       ${csrf}
       <label class="field">
-        Group name (up to 32 characters)
-        <input type="text" name="name" value="${escapeHtml(input.name ?? "")}" maxlength="32" required>
+        Group name (up to ${MAX_GROUP_NAME_LENGTH} characters)
+        <input type="text" name="name" value="${escapeHtml(input.name ?? "")}" maxlength="${MAX_GROUP_NAME_LENGTH}" required>
       </label>
       <button class="button" type="submit">Create</button>
       <a class="button-link" href="/group">Cancel</a>
@@ -115,8 +116,8 @@ function groupsPanel(input: GroupPageInput): string {
 // Centre column: the group title, then four sections. Sections a member may not change are
 // greyed out with disabled controls.
 function centerPanel(input: GroupPageInput, selected: SelectedGroupView | undefined): string {
-  const notice = input.notice ? `<p class="note" role="status">${escapeHtml(input.notice)}</p>` : "";
-  const error = input.error ? `<p class="error" role="alert">${escapeHtml(input.error)}</p>` : "";
+  const notice = noticeLine(input.notice);
+  const error = errorLine(input.error);
 
   if (!selected) {
     return `<section class="group-center">
@@ -128,7 +129,7 @@ function centerPanel(input: GroupPageInput, selected: SelectedGroupView | undefi
     </section>`;
   }
 
-  const csrf = `<input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">`;
+  const csrf = csrfField(input.csrfToken);
   const groupField = `<input type="hidden" name="group_id" value="${escapeHtml(selected.id)}">`;
   const ownerLock = selected.isOwner ? "" : " disabled";
   const hasMembers = selected.members.length > 0;
@@ -168,8 +169,8 @@ function centerPanel(input: GroupPageInput, selected: SelectedGroupView | undefi
             ${groupField}
             <fieldset${ownerLock}>
               <label class="field">
-                Group name (up to 32 characters)
-                <input type="text" name="name" value="${escapeHtml(selected.name)}" maxlength="32" required>
+                Group name (up to ${MAX_GROUP_NAME_LENGTH} characters)
+                <input type="text" name="name" value="${escapeHtml(selected.name)}" maxlength="${MAX_GROUP_NAME_LENGTH}" required>
               </label>
               <button class="button" type="submit">Rename group</button>
             </fieldset>

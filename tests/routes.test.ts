@@ -28,8 +28,7 @@ const destroySession = mock.fn(async () => {});
 const destroyUserSessions = mock.fn(async () => {});
 const purgeExpiredSessions = mock.fn(async () => {});
 
-// Account service stub. The routes check AccountError with instanceof, so the stub exports this class.
-class AccountError extends Error {}
+// Account service stub.
 const authenticate = mock.fn(async (_email: string, _password: string) => undefined);
 const registerAccount = mock.fn(async (_input: unknown) => {
   throw new Error("registerAccount should not be reached in this test");
@@ -56,7 +55,6 @@ mock.module("../src/lib/auth/session.js", {
 });
 mock.module("../src/lib/services/accountServices.js", {
   exports: {
-    AccountError,
     authenticate,
     registerAccount,
     changeEmail,

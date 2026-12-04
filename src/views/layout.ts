@@ -24,6 +24,23 @@ const STYLES_CSS_URL = versionedAssetUrl("styles/styles.css");
 // Menu data for a signed-in user. Pages rendered without it show only the brand.
 export type SignedInNav = { csrfToken: string };
 
+// Login and register share this script. Its id attributes on the password fields are required.
+export const CONFIRM_PASSWORD_JS = versionedAssetUrl("confirm-password.js", "aesthetics");
+
+// Hidden CSRF field. Every POST form carries one.
+export function csrfField(token: string): string {
+  return `<input type="hidden" name="csrf_token" value="${escapeHtml(token)}">`;
+}
+
+// Error and status lines above a form or page. Empty when there is nothing to show.
+export function errorLine(error: string | undefined): string {
+  return error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : "";
+}
+
+export function noticeLine(notice: string | undefined): string {
+  return notice ? `<p class="note" role="status">${escapeHtml(notice)}</p>` : "";
+}
+
 function renderHeader(nav?: SignedInNav): string {
   const brand = '<a class="brand-link" href="/">KitchenWarden</a>';
   if (!nav) {
@@ -38,7 +55,7 @@ function renderHeader(nav?: SignedInNav): string {
           <a href="/recipe">Recipes</a>
           <a href="/group">Group</a>
           <form method="post" action="/auth/logout">
-            <input type="hidden" name="csrf_token" value="${escapeHtml(nav.csrfToken)}">
+            ${csrfField(nav.csrfToken)}
             <button class="menu-item" type="submit">Sign out</button>
           </form>
         </div>

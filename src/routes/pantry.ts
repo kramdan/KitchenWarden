@@ -3,6 +3,8 @@ import express, { type Request, type Response } from "express";
 import { logEvent } from "../logger.js";
 import { requireCsrf, requireSession } from "../lib/auth/middleware.js";
 import type { User } from "../lib/db/schema.js";
+import { attemptChange, PantryError } from "../errors.js";
+import { formText } from "../lib/requestFields.js";
 import {
   AMOUNT_UNITS,
   changeItemDetails,
@@ -11,8 +13,8 @@ import {
   type FoodFormInput,
   loadPantryPage,
   loadRemovals,
+  MAX_SELECTED_ITEMS,
   NEAR_EXPIRY_DAYS,
-  PantryError,
   type PantryQuery,
   removeItems,
   stockItem,
@@ -36,13 +38,6 @@ const NOTICES = new Map<string, string>([
   ["removed", "Food removed."],
 ]);
 
-// Selections are capped here too, so a request cannot pass an unbounded list.
-const MAX_SELECTED = 200;
-
-function formText(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
 function queryText(value: unknown): string | undefined {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
@@ -52,7 +47,7 @@ function formList(value: unknown): string[] {
   const values = Array.isArray(value) ? value : [value];
   return values
     .filter((entry): entry is string => typeof entry === "string" && entry !== "")
-    .slice(0, MAX_SELECTED);
+    .slice(0, MAX_SELECTED_ITEMS);
 }
 
 function pantryQuery(query: Request["query"]): PantryQuery {
@@ -114,26 +109,6 @@ async function listPage(
   return renderPantryPage(input);
 }
 
-// Runs one change. Success redirects, so a browser refresh does not repeat it. A rule violation
-// re-renders the page the change came from, with the message.
-async function attempt(
-  res: Response,
-  change: () => Promise<void>,
-  redirectTo: string,
-  rerender: (message: string) => Promise<string>,
-): Promise<void> {
-  try {
-    await change();
-    res.redirect(redirectTo);
-  } catch (error) {
-    if (error instanceof PantryError) {
-      res.status(400).type("html").send(await rerender(error.message));
-      return;
-    }
-    throw error;
-  }
-}
-
 // The stock page needs no food, only the group. Its values are kept when a rule is violated.
 function stockPage(
   csrfToken: string,
@@ -153,6 +128,16 @@ function stockPage(
   });
 }
 
+// The loaded page plus the group and the one checked food that the forms need.
+async function selectionFor(user: User, query: PantryQuery) {
+  const page = await loadPantryPage(user, query);
+  return {
+    page,
+    groupId: page.group?.id ?? "",
+    food: page.selectedFoods.length === 1 ? page.selectedFoods[0] : undefined,
+  };
+}
+
 // The change-details page for one batch (item) or for a food's batch list.
 async function editPage(
   user: User,
@@ -160,14 +145,14 @@ async function editPage(
   query: PantryQuery,
   extra: { values?: Partial<FoodFormValues>; error?: string } = {},
 ): Promise<string> {
-  const page = await loadPantryPage(user, query);
+  const { page, groupId, food } = await selectionFor(user, query);
   return renderEditPage({
     csrfToken,
-    groupId: page.group?.id ?? "",
+    groupId,
     isOwner: page.isOwner,
     foodTypes: [...FOOD_TYPES],
     units: [...AMOUNT_UNITS],
-    food: page.selectedFoods.length === 1 ? page.selectedFoods[0] : undefined,
+    food,
     item: page.selectedItems.length === 1 ? page.selectedItems[0] : undefined,
     ...extra,
   });
@@ -179,23 +164,23 @@ async function consumePage(
   query: PantryQuery,
   extra: { amount?: string; unit?: string; error?: string } = {},
 ): Promise<string> {
-  const page = await loadPantryPage(user, query);
+  const { groupId, food } = await selectionFor(user, query);
   return renderConsumePage({
     csrfToken,
-    groupId: page.group?.id ?? "",
+    groupId,
     units: [...AMOUNT_UNITS],
-    food: page.selectedFoods.length === 1 ? page.selectedFoods[0] : undefined,
+    food,
     ...extra,
   });
 }
 
 async function deletePage(user: User, csrfToken: string, query: PantryQuery, error?: string): Promise<string> {
-  const page = await loadPantryPage(user, query);
+  const { page, groupId, food } = await selectionFor(user, query);
   return renderDeletePage({
     csrfToken,
-    groupId: page.group?.id ?? "",
+    groupId,
     isOwner: page.isOwner,
-    food: page.selectedFoods.length === 1 ? page.selectedFoods[0] : undefined,
+    food,
     error,
   });
 }
@@ -236,8 +221,9 @@ export function createPantryRouter(deps: Dependencies): express.Router {
     const user: User = res.locals.user;
     const groupId = formText(req.body?.group_id);
     const values = foodFormFrom(req.body);
-    await attempt(
+    await attemptChange(
       res,
+      PantryError,
       async () => {
         await stockItem(user, groupId, values);
         logEvent("food_item_stocked", { userId: user.id, groupId });
@@ -257,8 +243,9 @@ export function createPantryRouter(deps: Dependencies): express.Router {
     const groupId = formText(req.body?.group_id);
     const itemId = formText(req.body?.item_id);
     const values = foodFormFrom(req.body);
-    await attempt(
+    await attemptChange(
       res,
+      PantryError,
       async () => {
         await changeItemDetails(user, groupId, itemId, values);
         logEvent("food_item_changed", { userId: user.id, groupId });
@@ -279,8 +266,9 @@ export function createPantryRouter(deps: Dependencies): express.Router {
     const food = formText(req.body?.food);
     const amount = formText(req.body?.amount);
     const unit = formText(req.body?.unit);
-    await attempt(
+    await attemptChange(
       res,
+      PantryError,
       async () => {
         await consumeFood(user, groupId, food, amount, unit);
         logEvent("food_item_consumed", { userId: user.id, groupId });
@@ -321,8 +309,9 @@ export function createPantryRouter(deps: Dependencies): express.Router {
     const user: User = res.locals.user;
     const groupId = formText(req.body?.group_id);
     const itemIds = formList(req.body?.item_id);
-    await attempt(
+    await attemptChange(
       res,
+      PantryError,
       async () => {
         await removeItems(user, groupId, itemIds);
         logEvent("food_item_removed", { userId: user.id, groupId });

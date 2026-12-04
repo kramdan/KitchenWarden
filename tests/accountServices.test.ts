@@ -1,6 +1,7 @@
 import { beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import type { User } from "../src/lib/db/schema.js";
+import { AccountError } from "../src/errors.js";
 import type { NewAccount } from "../src/lib/services/accountServices.js";
 
 // In-memory answers for the query modules. Tests set these fields before calling a service.
@@ -40,7 +41,6 @@ mock.module("../src/lib/db/queries/setPassword.js", { exports: { setPassword } }
 mock.module("../src/lib/db/queries/userdelete.js", { exports: { deleteUsers } });
 
 const {
-  AccountError,
   authenticate,
   changeEmail,
   changePassword,

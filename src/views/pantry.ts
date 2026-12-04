@@ -1,6 +1,8 @@
-import { escapeHtml, renderPage } from "./layout.js";
+import { csrfField, errorLine, escapeHtml, noticeLine, renderPage } from "./layout.js";
+import type { GroupLink } from "./group.js";
+import { MAX_FOOD_NAME_LENGTH, MAX_NOTES_LENGTH } from "../lib/limits.js";
 
-export type GroupLink = { id: string; name: string };
+export type ExpiryView = { status: "expired" | "soon" | "fresh"; label: string };
 
 export type FoodFormValues = {
   name: string;
@@ -23,7 +25,7 @@ export type PantryItemView = {
   allergens: string[];
   dietaryInfo: string[];
   notes: string | null;
-  expiry: { status: "expired" | "soon" | "fresh"; label: string };
+  expiry: ExpiryView;
 };
 
 export type FoodTotalView = { unit: string; amount: string };
@@ -36,7 +38,7 @@ export type PantryFoodView = {
   allergens: string[];
   dietaryInfo: string[];
   totals: FoodTotalView[];
-  expiry: { status: "expired" | "soon" | "fresh"; label: string };
+  expiry: ExpiryView;
   expiringNow: FoodTotalView[];
   batches: PantryItemView[];
 };
@@ -110,8 +112,6 @@ export type RemoveConfirmInput = {
   items: PantryItemView[];
 };
 
-const csrfField = (token: string) => `<input type="hidden" name="csrf_token" value="${escapeHtml(token)}">`;
-
 // Food types are stored with underscores, shown with spaces.
 function readable(value: string): string {
   return value.replace(/_/g, " ");
@@ -138,10 +138,6 @@ function pantryPath(groupId: string, foods: string[] = []): string {
 
 function backLink(groupId: string): string {
   return `<p class="page-action"><a class="button-link" href="${escapeHtml(pantryPath(groupId))}">Back</a></p>`;
-}
-
-function errorLine(error: string | undefined): string {
-  return error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : "";
 }
 
 // Two small behaviours. Choosing a group loads it straight away. The selection buttons are greyed
@@ -273,8 +269,8 @@ function centrePanel(input: PantryPageInput): string {
     </section>`;
   }
 
-  const notice = input.notice ? `<p class="note" role="status">${escapeHtml(input.notice)}</p>` : "";
-  const error = input.error ? `<p class="error" role="alert">${escapeHtml(input.error)}</p>` : "";
+  const notice = noticeLine(input.notice);
+  const error = errorLine(input.error);
   const summary =
     input.totalCount === 0
       ? "Empty"
@@ -438,7 +434,7 @@ function foodFields(foodTypes: string[], units: string[], values: Partial<FoodFo
 
   return `<label class="field">
               Food name
-              <input type="text" name="name" value="${escapeHtml(v.name)}" maxlength="64" pattern="[A-Za-z]+( [A-Za-z]+)*" required>
+              <input type="text" name="name" value="${escapeHtml(v.name)}" maxlength="${MAX_FOOD_NAME_LENGTH}" pattern="[A-Za-z]+( [A-Za-z]+)*" required>
             </label>
             <label class="field">
               Food type
@@ -466,7 +462,7 @@ function foodFields(foodTypes: string[], units: string[], values: Partial<FoodFo
             </label>
             <label class="field">
               Notes
-              <textarea name="notes" rows="3" maxlength="500">${escapeHtml(v.notes)}</textarea>
+              <textarea name="notes" rows="3" maxlength="${MAX_NOTES_LENGTH}">${escapeHtml(v.notes)}</textarea>
             </label>`;
 }
 

@@ -1,4 +1,5 @@
-import { escapeHtml, renderPage, versionedAssetUrl } from "./layout.js";
+import { CONFIRM_PASSWORD_JS, csrfField, errorLine, escapeHtml, renderPage } from "./layout.js";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../lib/limits.js";
 
 export type LoginPageInput = {
   csrfToken: string;
@@ -12,12 +13,6 @@ export type RegisterPageInput = {
   values?: { firstName?: string; lastName?: string; email?: string };
 };
 
-const CONFIRM_PASSWORD_JS = versionedAssetUrl("confirm-password.js", "aesthetics");
-
-function errorBlock(error?: string): string {
-  return error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : "";
-}
-
 export function renderLoginPage(input: LoginPageInput): string {
   return renderPage(
     "Log in",
@@ -25,9 +20,9 @@ export function renderLoginPage(input: LoginPageInput): string {
   <h1>Log in</h1>
   <p class="subtitle">Sign in with your email and password.</p>
   <article class="card">
-    ${errorBlock(input.error)}
+    ${errorLine(input.error)}
     <form method="post" action="/auth/login">
-      <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
+      ${csrfField(input.csrfToken)}
       <label class="field">
         Email
         <input type="email" name="email" autocomplete="email" required>
@@ -51,9 +46,9 @@ export function renderRegisterPage(input: RegisterPageInput): string {
   <h1>Sign up</h1>
   <p class="subtitle">Create your account with your name, email, and a password.</p>
   <article class="card">
-    ${errorBlock(input.error)}
+    ${errorLine(input.error)}
     <form method="post" action="/auth/register">
-      <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
+      ${csrfField(input.csrfToken)}
       <label class="field">
         First name
         <input type="text" name="first_name" autocomplete="given-name" pattern="[A-Za-z]+" title="Letters only" value="${escapeHtml(values.firstName ?? "")}" required>
@@ -68,11 +63,11 @@ export function renderRegisterPage(input: RegisterPageInput): string {
       </label>
       <label class="field">
         Password
-        <input type="password" id="password" name="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+        <input type="password" id="password" name="password" autocomplete="new-password" minlength="${MIN_PASSWORD_LENGTH}" maxlength="${MAX_PASSWORD_LENGTH}" required>
       </label>
       <label class="field">
         Confirm password
-        <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="12" maxlength="128" required>
+        <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password" minlength="${MIN_PASSWORD_LENGTH}" maxlength="${MAX_PASSWORD_LENGTH}" required>
       </label>
       <button class="button" type="submit">Sign up</button>
     </form>

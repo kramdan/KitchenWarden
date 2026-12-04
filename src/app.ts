@@ -4,7 +4,7 @@ import helmet from "helmet";
 import { fileURLToPath } from "node:url";
 import { Dependencies } from "./dependencies.js";
 import { randomBytes, randomUUID } from "node:crypto";
-import { errorHandler, sendErrorPage } from "./errors.js";
+import { createErrorHandlers } from "./errors.js";
 import cookieParser from "cookie-parser";
 import { resolveSession } from "./lib/auth/middleware.js";
 import { createHomeRouter } from "./routes/home.js";
@@ -94,15 +94,7 @@ Expires: ${rfcTS.toISOString()}`);
     app.use(createGroupRouter(deps));
     app.use(createRecipeRouter(deps));
 
-// At this point if no page has been found, sending a 404 error page
-    app.use((_req, res) => {
-        sendErrorPage(
-            res,
-            404,
-            "Page Not Found",
-            "We couldn't find the page you requested",
-        );
-    });
-    app.use(errorHandler);
+    // Last: unmatched requests become a 404, and every error is logged and rendered here.
+    app.use(createErrorHandlers());
     return app;
 }

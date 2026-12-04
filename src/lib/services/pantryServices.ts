@@ -5,10 +5,31 @@ import { removeFoodItems } from "../db/queries/removefooditem.js";
 import { setFoodItem } from "../db/queries/setfooditem.js";
 import { amountUnitEnum, foodItems, foodTypeEnum, type Group, type User } from "../db/schema.js";
 import { canConvert, fromBase, toBase, type AmountUnit } from "../units.js";
-import { listGroups } from "./groupServices.js";
-
-// A rule violation. The message is written to be shown to the user as-is.
-export class PantryError extends Error {}
+import {
+  cannotConsumeAs,
+  CHOOSE_CONSUME_UNIT,
+  CHOOSE_FOOD_TYPE,
+  CHOOSE_UNIT,
+  ENTER_AMOUNT,
+  ENTER_EXPIRY_DATE,
+  ENTER_FOOD_NAME,
+  FOOD_CHANGED,
+  FOOD_ITEM_GONE,
+  FOOD_NAME_FORMAT,
+  FOOD_NOT_IN_PANTRY,
+  foodNameTooLong,
+  GROUP_NOT_FOUND,
+  listEntryInvalid,
+  notEnoughFood,
+  notesTooLong,
+  OWNER_ONLY_FOOD,
+  PantryError,
+  SELECT_AT_LEAST_ONE_FOOD_ITEM,
+  SELECTED_ITEMS_GONE,
+  tooManyFoodItems,
+} from "../../errors.js";
+import { MAX_FOOD_NAME_LENGTH, MAX_NOTES_LENGTH } from "../limits.js";
+import { listGroups, selectGroup } from "./groupServices.js";
 
 export const FOOD_TYPES = foodTypeEnum.enumValues;
 export const AMOUNT_UNITS = amountUnitEnum.enumValues;
@@ -17,8 +38,6 @@ export type FoodType = (typeof FOOD_TYPES)[number];
 // Items expiring within this many days are flagged as soon to expire.
 export const NEAR_EXPIRY_DAYS = 3;
 
-const MAX_NAME_LENGTH = 64;
-const MAX_NOTES_LENGTH = 500;
 // The same rule the food_items_name check enforces: words of letters, single spaces between them.
 const FOOD_NAME_REGEX = /^[A-Za-z]+( [A-Za-z]+)*$/;
 // Allergen and dietary entries: lowercase words separated by single spaces.
@@ -98,7 +117,7 @@ export type PantryPage = {
 };
 
 // Selections are capped so a request cannot make the page or the queries unbounded.
-const MAX_SELECTED_ITEMS = 200;
+export const MAX_SELECTED_ITEMS = 200;
 
 // Remaining amounts below this are treated as used up. Base units are grams or millilitres.
 const EPSILON = 1e-6;
@@ -217,10 +236,7 @@ export function groupFoods(items: PantryItem[]): FoodGroup[] {
 // requested one is not visible to the user. Items are filtered here before they are grouped.
 export async function loadPantryPage(user: User, query: PantryQuery): Promise<PantryPage> {
   const lists = await listGroups(user);
-  const group =
-    [...lists.owned, ...lists.joined].find((g) => g.id === query.groupId) ??
-    lists.owned[0] ??
-    lists.joined[0];
+  const group = selectGroup(lists, query.groupId);
   if (!group) {
     return {
       ...lists,
@@ -288,7 +304,7 @@ function parseWordList(text: string, label: string): string[] {
     .filter((entry) => entry !== "");
   for (const entry of entries) {
     if (!WORD_ENTRY_REGEX.test(entry)) {
-      throw new PantryError(`${label} may only use letters and spaces. Separate entries with commas.`);
+      throw new PantryError(listEntryInvalid(label));
     }
   }
   return [...new Set(entries)];
@@ -305,7 +321,7 @@ function isIsoDate(value: string): boolean {
 function parseAmount(input: string): string {
   const amount = input.trim();
   if (!AMOUNT_REGEX.test(amount) || Number(amount) <= 0) {
-    throw new PantryError("Enter an amount greater than zero, with at most two decimal places.");
+    throw new PantryError(ENTER_AMOUNT);
   }
   return amount;
 }
@@ -313,29 +329,29 @@ function parseAmount(input: string): string {
 export function parseFoodForm(input: FoodFormInput): FoodValues {
   const name = input.name.trim().replace(/\s+/g, " ");
   if (!name) {
-    throw new PantryError("Enter a food name.");
+    throw new PantryError(ENTER_FOOD_NAME);
   }
-  if (name.length > MAX_NAME_LENGTH) {
-    throw new PantryError(`Food names can be at most ${MAX_NAME_LENGTH} characters.`);
+  if (name.length > MAX_FOOD_NAME_LENGTH) {
+    throw new PantryError(foodNameTooLong(MAX_FOOD_NAME_LENGTH));
   }
   if (!FOOD_NAME_REGEX.test(name)) {
-    throw new PantryError("Food names may only use letters (A-Z), with single spaces between words.");
+    throw new PantryError(FOOD_NAME_FORMAT);
   }
   const foodType = FOOD_TYPES.find((type) => type === input.foodType);
   if (!foodType) {
-    throw new PantryError("Choose a food type.");
+    throw new PantryError(CHOOSE_FOOD_TYPE);
   }
   const unit = AMOUNT_UNITS.find((value) => value === input.unit);
   if (!unit) {
-    throw new PantryError("Choose a unit.");
+    throw new PantryError(CHOOSE_UNIT);
   }
   const expiresAt = input.expiresAt.trim();
   if (!isIsoDate(expiresAt)) {
-    throw new PantryError("Enter a valid expiry date.");
+    throw new PantryError(ENTER_EXPIRY_DATE);
   }
   const notes = input.notes.trim();
   if (notes.length > MAX_NOTES_LENGTH) {
-    throw new PantryError(`Notes can be at most ${MAX_NOTES_LENGTH} characters.`);
+    throw new PantryError(notesTooLong(MAX_NOTES_LENGTH));
   }
   return {
     name,
@@ -353,7 +369,7 @@ export function parseFoodForm(input: FoodFormInput): FoodValues {
 async function requireMember(user: User, groupId: string): Promise<void> {
   const { owned, joined } = await listGroups(user);
   if (![...owned, ...joined].some((group) => group.id === groupId)) {
-    throw new PantryError("Group not found.");
+    throw new PantryError(GROUP_NOT_FOUND);
   }
 }
 
@@ -364,16 +380,16 @@ async function requireOwner(user: User, groupId: string): Promise<void> {
     return;
   }
   if (joined.some((group) => group.id === groupId)) {
-    throw new PantryError("Only the group owner can change or remove food items.");
+    throw new PantryError(OWNER_ONLY_FOOD);
   }
-  throw new PantryError("Group not found.");
+  throw new PantryError(GROUP_NOT_FOUND);
 }
 
 // Looks the item up inside the group, so an item id from another group is never acted on.
 async function itemIn(groupId: string, itemId: string): Promise<PantryItem> {
   const item = (await foodItemsGet(groupId)).find((row) => row.id === itemId);
   if (!item) {
-    throw new PantryError("That food item no longer exists. Reload the page and try again.");
+    throw new PantryError(FOOD_ITEM_GONE);
   }
   return { ...item, expiry: expiryStatus(item.expiresAt, localToday()) };
 }
@@ -395,7 +411,7 @@ export async function changeItemDetails(
   await itemIn(groupId, itemId);
   const updated = await setFoodItem(groupId, itemId, values);
   if (updated.length === 0) {
-    throw new PantryError("That food item no longer exists. Reload the page and try again.");
+    throw new PantryError(FOOD_ITEM_GONE);
   }
 }
 
@@ -433,10 +449,10 @@ function planConsumption(batches: PantryBatch[], wantedBase: number): ConsumeSte
 function uniqueIds(itemIds: string[]): string[] {
   const ids = [...new Set(itemIds)];
   if (ids.length === 0) {
-    throw new PantryError("Select at least one food item first.");
+    throw new PantryError(SELECT_AT_LEAST_ONE_FOOD_ITEM);
   }
   if (ids.length > MAX_SELECTED_ITEMS) {
-    throw new PantryError(`Select at most ${MAX_SELECTED_ITEMS} food items at a time.`);
+    throw new PantryError(tooManyFoodItems(MAX_SELECTED_ITEMS));
   }
   return ids;
 }
@@ -446,7 +462,7 @@ function pickRows<T extends { id: string }>(rows: T[], itemIds: string[]): T[] {
   return uniqueIds(itemIds).map((id) => {
     const row = rows.find((candidate) => candidate.id === id);
     if (!row) {
-      throw new PantryError("Some of the selected food items no longer exist. Reload the page and try again.");
+      throw new PantryError(SELECTED_ITEMS_GONE);
     }
     return row;
   });
@@ -466,34 +482,32 @@ export async function consumeFood(
   const wanted = parseAmount(amountInput);
   const unit = AMOUNT_UNITS.find((value) => value === unitInput);
   if (!unit) {
-    throw new PantryError("Choose the unit to consume in.");
+    throw new PantryError(CHOOSE_CONSUME_UNIT);
   }
 
   const batches = (await foodItemsGet(groupId))
     .filter((row) => foodKey(row.name) === foodKeyInput)
     .sort(byAge);
   if (batches.length === 0) {
-    throw new PantryError("That food is no longer in the pantry. Reload the page and try again.");
+    throw new PantryError(FOOD_NOT_IN_PANTRY);
   }
   const name = batches[0].name;
   const pool = batches.filter((batch) => canConvert(batch.unit, unit));
   if (pool.length === 0) {
     const stored = [...new Set(batches.map((batch) => batch.unit))].join(", ");
-    throw new PantryError(`${name} is stored in ${stored}, so it cannot be consumed as ${unit}.`);
+    throw new PantryError(cannotConsumeAs(name, stored, unit));
   }
 
   const totalBase = sumBase(pool);
   const wantedBase = toBase(Number(wanted), unit);
   if (wantedBase > totalBase + EPSILON) {
-    throw new PantryError(
-      `Not enough ${name}: Have ${formatAmount(fromBase(totalBase, unit))} ${unit}, need: ${wanted} ${unit}`,
-    );
+    throw new PantryError(notEnoughFood(name, formatAmount(fromBase(totalBase, unit)), unit, wanted));
   }
 
   const steps = planConsumption(pool, wantedBase);
   const applied = await applyConsumption(groupId, steps);
   if (!applied) {
-    throw new PantryError("This food changed while you were editing it. Reload the page and try again.");
+    throw new PantryError(FOOD_CHANGED);
   }
 }
 
@@ -512,6 +526,6 @@ export async function removeItems(user: User, groupId: string, itemIds: string[]
   pickRows(await foodItemsGet(groupId), ids);
   const removed = await removeFoodItems(groupId, ids);
   if (!removed) {
-    throw new PantryError("Some of the selected food items no longer exist. Reload the page and try again.");
+    throw new PantryError(SELECTED_ITEMS_GONE);
   }
 }

@@ -3,11 +3,12 @@ import express, { type Request, type Response } from "express";
 import { logEvent } from "../logger.js";
 import { requireCsrf, requireSession } from "../lib/auth/middleware.js";
 import type { User } from "../lib/db/schema.js";
+import { attemptChange, GroupError } from "../errors.js";
+import { formText } from "../lib/requestFields.js";
 import {
   addMember,
   changeOwner,
   createGroup,
-  GroupError,
   loadGroupPage,
   removeGroup,
   removeMember,
@@ -24,10 +25,6 @@ const NOTICES = new Map<string, string>([
   ["deleted", "Group deleted."],
   ["created", "Group created."],
 ]);
-
-function formText(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function person(user: User): GroupPerson {
   return { id: user.id, name: `${user.firstName} ${user.lastName}` };
@@ -70,20 +67,10 @@ async function runChange(
   change: () => Promise<void>,
   redirectTo: string,
 ): Promise<void> {
-  try {
-    await change();
-    res.redirect(redirectTo);
-  } catch (error) {
-    if (error instanceof GroupError) {
-      const user: User = res.locals.user;
-      res
-        .status(400)
-        .type("html")
-        .send(renderGroupPage(await groupPageInput(user, res.locals.csrfToken, groupId, { error: error.message })));
-      return;
-    }
-    throw error;
-  }
+  const user: User = res.locals.user;
+  await attemptChange(res, GroupError, change, redirectTo, async (message) =>
+    renderGroupPage(await groupPageInput(user, res.locals.csrfToken, groupId, { error: message })),
+  );
 }
 
 export function createGroupRouter(deps: Dependencies): express.Router {

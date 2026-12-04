@@ -5,16 +5,10 @@ import { clearSessionCookie, setSessionCookie } from "../lib/auth/cookie.js";
 import { redirectIfSignedIn, requireCsrf } from "../lib/auth/middleware.js";
 import { clearFailures, isBlocked, recordFailure } from "../lib/auth/rateLimit.js";
 import { createSession, destroySession, purgeExpiredSessions, SESSION_COOKIE } from "../lib/auth/session.js";
-import { AccountError, authenticate, registerAccount } from "../lib/services/accountServices.js";
+import { AccountError, attemptChange, LOGIN_BLOCKED, LOGIN_FAILED, PASSWORDS_DO_NOT_MATCH } from "../errors.js";
+import { formText } from "../lib/requestFields.js";
+import { authenticate, registerAccount } from "../lib/services/accountServices.js";
 import { renderLoginPage, renderRegisterPage } from "../views/auth.js";
-
-// The same message for an unknown email and a wrong password, so neither can be told apart.
-const LOGIN_FAILED = "Email or password incorrect";
-const LOGIN_BLOCKED = "Too many failed attempts. Try again in a few minutes.";
-
-function formText(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 function sessionToken(req: Request): string | undefined {
   const token = req.cookies?.[SESSION_COOKIE];
@@ -37,30 +31,24 @@ export function createAuthRouter(deps: Dependencies): express.Router {
     const password = formText(req.body?.password);
     const confirmPassword = formText(req.body?.confirm_password);
 
-    const reject = (error: string) => {
-      res
-        .status(400)
-        .type("html")
-        .send(renderRegisterPage({ csrfToken: res.locals.csrfToken, error, values }));
-    };
+    const page = (error: string) => renderRegisterPage({ csrfToken: res.locals.csrfToken, error, values });
 
     if (password !== confirmPassword) {
-      reject("Passwords do not match.");
+      res.status(400).type("html").send(page(PASSWORDS_DO_NOT_MATCH));
       return;
     }
-    try {
-      const user = await registerAccount({ ...values, password });
-      const token = await createSession(user.id);
-      setSessionCookie(res, token);
-      logEvent("account_registered", { userId: user.id });
-      res.redirect("/account");
-    } catch (error) {
-      if (error instanceof AccountError) {
-        reject(error.message);
-        return;
-      }
-      throw error;
-    }
+    await attemptChange(
+      res,
+      AccountError,
+      async () => {
+        const user = await registerAccount({ ...values, password });
+        const token = await createSession(user.id);
+        setSessionCookie(res, token);
+        logEvent("account_registered", { userId: user.id });
+      },
+      "/account",
+      page,
+    );
   });
 
   router.get("/auth/login", redirectIfSignedIn, (_req, res) => {

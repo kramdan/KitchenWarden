@@ -1,5 +1,5 @@
 import type { Group, User } from "../db/schema.js";
-import { listGroups } from "./groupServices.js";
+import { listGroups, selectGroup } from "./groupServices.js";
 
 export type RecipeQuery = {
     groupId?: string;
@@ -14,10 +14,7 @@ export type RecipePage = {
 
 export async function loadRecipePage(user: User, query: RecipeQuery): Promise<RecipePage> {
     const lists = await listGroups(user);
-    const group =
-    [...lists.owned, ...lists.joined].find((g) => g.id === query.groupId) ??
-    lists.owned[0] ??
-    lists.joined[0];
+    const group = selectGroup(lists, query.groupId);
     if (!group) {
         return {
             ...lists,

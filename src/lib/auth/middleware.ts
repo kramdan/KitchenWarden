@@ -1,5 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
-import { sendErrorPage } from "../../errors.js";
+import { formExpired } from "../../errors.js";
 import { clearSessionCookie, setCsrfCookie } from "./cookie.js";
 import { CSRF_COOKIE, csrfTokensMatch, newCsrfToken } from "./csrf.js";
 import { loadSession, SESSION_COOKIE } from "./session.js";
@@ -49,7 +49,7 @@ export function redirectIfSignedIn(_req: Request, res: Response, next: NextFunct
 // Every POST must repeat the CSRF token from res.locals in a "csrf_token" form field.
 export function requireCsrf(req: Request, res: Response, next: NextFunction): void {
   if (!csrfTokensMatch(res.locals.csrfToken, req.body?.csrf_token)) {
-    sendErrorPage(res, 403, "Request Not Accepted", "The form has expired. Reload the page and try again.");
+    next(formExpired());
     return;
   }
   next();
