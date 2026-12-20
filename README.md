@@ -130,8 +130,3 @@ Agents are used in this project, though not solely or extensively, and there are
 5. Other features and assistants
     - Tips and Tricks for cooking, storage of goods, and storage of cooked items
     - Food facts to assist users to know what makes particular foods good and others bad (or less desireable than alternatives).
-
-6. Potential monetization options
-    - Deals with advertisers and companies to sell data harvested from users and by providing preferences when suggesting goods to user for restocking, replacements, or alternatives.
-    - Integration with devices such as smart fridges
-    - Potential for another feature allowing for a "food safe" which allows multiple accounts on a service to have limited access to a small container containing small snacks and similar goods that can be opened using NFC during allowed hours/schedule.
