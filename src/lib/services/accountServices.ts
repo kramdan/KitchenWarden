@@ -3,28 +3,36 @@ import { createUser } from "../db/queries/users.js";
 import { setEmail } from "../db/queries/setEmail.js";
 import { setPhone } from "../db/queries/setPhone.js";
 import { setPassword } from "../db/queries/setPassword.js";
+import { changeGroupOwner } from "../db/queries/changegroupowner.js";
+import { groupsGet } from "../db/queries/groupsget.js";
 import { deleteUsers } from "../db/queries/userdelete.js";
-import type { User } from "../db/schema.js";
+import { usersGetByIds } from "../db/queries/usersbyids.js";
+import type { Group, User } from "../db/schema.js";
+import { clearFailures, isBlocked, recordFailure } from "../auth/rateLimit.js";
 import { hashPassword, verifyPassword } from "../password.js";
 import {
   AccountError,
-  alreadyRegistered,
+  chooseNewOwner,
   EMAIL_IN_USE,
   EMAIL_UNCHANGED,
   ENTER_FULL_NAME_SPACED,
   ENTER_VALID_EMAIL,
   ENTER_YOUR_NAME,
+  emailTooLong,
   NAME_LETTERS_ONLY,
   NOT_A_VALID_EMAIL,
   NOT_A_VALID_PHONE,
+  OWNER_NOT_CHANGED,
+  PASSWORD_BLOCKED,
   PASSWORD_INCORRECT,
   passwordLengthRule,
   PHONE_IN_USE,
   PHONE_UNCHANGED,
+  REGISTRATION_FAILED,
   SET_PASSWORD_BEFORE_DELETE,
   SET_PASSWORD_FIRST,
 } from "../../errors.js";
-import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../limits.js";
+import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "../limits.js";
 
 // Names are single words of ASCII letters. They are stored in lowercase.
 export const NAME_REGEX = /^[a-z]+$/;
@@ -76,19 +84,24 @@ export async function registerAccount(input: NewAccount): Promise<User> {
     throw new AccountError(NAME_LETTERS_ONLY);
   }
   const email = input.email.trim().toLowerCase();
+  // Checked before the email is used for anything else, so an overlong value costs nothing.
+  if (email.length > MAX_EMAIL_LENGTH) {
+    throw new AccountError(emailTooLong(MAX_EMAIL_LENGTH));
+  }
   if (!EMAIL_REGEX.test(email)) {
     throw new AccountError(ENTER_VALID_EMAIL);
   }
   assertPasswordLength(input.password);
-  if (await getUserByEmail(email)) {
-    throw new AccountError(EMAIL_IN_USE);
+  // Both outcomes hash the password first, so a taken email or name takes as long as a new account.
+  // A taken email or name also gets the same message, so a sign-up cannot show which one is registered.
+  const taken = (await getUserByEmail(email)) || (await getUser(firstName, lastName));
+  const hash = await hashPassword(input.password);
+  if (taken) {
+    throw new AccountError(REGISTRATION_FAILED);
   }
-  if (await getUser(firstName, lastName)) {
-    throw new AccountError(alreadyRegistered(firstName, lastName));
-  }
-  const created = await createUser(firstName, lastName, email, await hashPassword(input.password));
+  const created = await createUser(firstName, lastName, email, hash);
   if (!created) {
-    throw new AccountError(alreadyRegistered(firstName, lastName));
+    throw new AccountError(REGISTRATION_FAILED);
   }
   return created;
 }
@@ -108,7 +121,7 @@ export async function authenticate(email: string, password: string): Promise<Use
     await verifyPassword(password, await dummyHash());
     return undefined;
   }
-  return (await verifyPassword(password, user.password)) ? user : undefined;
+  return (await passwordMatches(user, password)) ? user : undefined;
 }
 
 export async function changePassword(
@@ -118,18 +131,24 @@ export async function changePassword(
 ): Promise<void> {
   assertPasswordLength(newPassword);
   if (user.password) {
-    if (currentPassword === undefined || !(await verifyPassword(currentPassword, user.password))) {
+    if (currentPassword === undefined || !(await passwordMatches(user, currentPassword))) {
       throw new AccountError(PASSWORD_INCORRECT);
     }
   }
   await setPassword(user, await hashPassword(newPassword));
 }
 
-export async function changeEmail(user: User, newEmail: string): Promise<User> {
+export async function changeEmail(user: User, newEmail: string, currentPassword: string): Promise<User> {
   if (!user.password) {
     throw new AccountError(SET_PASSWORD_FIRST);
   }
+  if (!(await passwordMatches(user, currentPassword))) {
+    throw new AccountError(PASSWORD_INCORRECT);
+  }
   const email = newEmail.trim().toLowerCase();
+  if (email.length > MAX_EMAIL_LENGTH) {
+    throw new AccountError(emailTooLong(MAX_EMAIL_LENGTH));
+  }
   if (!EMAIL_REGEX.test(email)) {
     throw new AccountError(NOT_A_VALID_EMAIL);
   }
@@ -146,9 +165,12 @@ export async function changeEmail(user: User, newEmail: string): Promise<User> {
   }
 }
 
-export async function changePhone(user: User, newPhone: string): Promise<User> {
+export async function changePhone(user: User, newPhone: string, currentPassword: string): Promise<User> {
   if (!user.password) {
     throw new AccountError(SET_PASSWORD_FIRST);
+  }
+  if (!(await passwordMatches(user, currentPassword))) {
+    throw new AccountError(PASSWORD_INCORRECT);
   }
   const phone = newPhone.trim();
   if (user.phoneNumber === phone) {
@@ -167,12 +189,63 @@ export async function changePhone(user: User, newPhone: string): Promise<User> {
   }
 }
 
-export async function deleteAccount(user: User, currentPassword: string): Promise<void> {
+// Every password check on an account shares one limit, keyed by the account, so no route, address,
+// or session gives a fresh budget. A blocked account is refused even with the right password.
+async function passwordMatches(user: User, password: string): Promise<boolean> {
+  const key = `account:${user.id}`;
+  if (isBlocked(key)) {
+    throw new AccountError(PASSWORD_BLOCKED);
+  }
+  const matches = !!user.password && (await verifyPassword(password, user.password));
+  if (matches) {
+    clearFailures(key);
+  } else {
+    recordFailure(key);
+  }
+  return matches;
+}
+
+// A group the user owns other than their initial group, with the members who could take it over.
+export type GroupHandOver = { group: Group; members: User[] };
+
+export async function groupsToHandOver(user: User): Promise<GroupHandOver[]> {
+  const owned = (await groupsGet(user))
+    .filter((group) => group.userId === user.id && !group.isPrimary)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return Promise.all(
+    owned.map(async (group) => ({ group, members: await usersGetByIds(group.accessIds) })),
+  );
+}
+
+// Deleting an account first needs a new owner for each group it shares with other members. The
+// new owner is picked from that group's members. Ownership moves before the user is removed.
+export async function deleteAccount(
+  user: User,
+  currentPassword: string,
+  newOwnerIds: Record<string, string>,
+): Promise<void> {
   if (!user.password) {
     throw new AccountError(SET_PASSWORD_BEFORE_DELETE);
   }
-  if (!(await verifyPassword(currentPassword, user.password))) {
+  if (!(await passwordMatches(user, currentPassword))) {
     throw new AccountError(PASSWORD_INCORRECT);
+  }
+  // A group with no other members is removed by the cascade when the user is deleted, so only
+  // groups with members need a new owner.
+  const transfers = (await groupsToHandOver(user))
+    .filter(({ members }) => members.length > 0)
+    .map(({ group, members }) => {
+      const newOwner = members.find((member) => member.id === newOwnerIds[group.id]);
+      if (!newOwner) {
+        throw new AccountError(chooseNewOwner(group.name));
+      }
+      return { group, newOwner };
+    });
+  for (const { group, newOwner } of transfers) {
+    const updated = await changeGroupOwner(user, newOwner, group);
+    if (!updated?.length) {
+      throw new AccountError(OWNER_NOT_CHANGED);
+    }
   }
   await deleteUsers(user);
 }

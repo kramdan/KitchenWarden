@@ -23,6 +23,7 @@ const changeEmail = mock.fn(async () => undefined);
 const changePhone = mock.fn(async () => undefined);
 const changePassword = mock.fn(async () => undefined);
 const deleteAccount = mock.fn(async () => undefined);
+const groupsToHandOver = mock.fn(async () => []);
 
 // Dev reset stub. The route must call this once per confirmed POST and never on GET.
 const handlerReset = mock.fn(async (_cmdName: string) => true);
@@ -50,11 +51,13 @@ mock.module("../src/lib/services/accountServices.js", {
     changePhone,
     changePassword,
     deleteAccount,
+    groupsToHandOver,
   },
 });
 mock.module("../src/dev/handlerReset.js", { exports: { handlerReset } });
 
 const { createApp } = await import("../src/app.js");
+const { createDevRouter } = await import("../src/routes/dev.js");
 const { initDependencies } = await import("../src/dependencies.js");
 
 const stub = {
@@ -129,9 +132,12 @@ describe("dev routes", () => {
   let server: Server;
   let base = "";
 
-  // Starts a server for the given devTools setting. Each describe block below owns one server.
+  // Starts a server for the given devTools setting. Each describe block below owns one server. The dev
+  // router is passed in only when devTools is on, as main.ts does.
   async function listen(devTools: boolean): Promise<void> {
-    server = createApp({ ...stub, devTools }).listen(0, "127.0.0.1");
+    const deps = { ...stub, devTools };
+    const app = devTools ? createApp(deps, createDevRouter(deps)) : createApp(deps);
+    server = app.listen(0, "127.0.0.1");
     await once(server, "listening");
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }

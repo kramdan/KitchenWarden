@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["node_modules", "./src/dev"]
+  "exclude": ["node_modules", "./src/dev", "./src/routes/dev.ts", "./src/views/dev.ts"]
 }

@@ -37,7 +37,9 @@ export const PASSWORDS_DO_NOT_MATCH = "Passwords do not match.";
 export const NEW_PASSWORDS_DO_NOT_MATCH = "New passwords do not match.";
 // The same message for an unknown email and a wrong password, so neither can be told apart.
 export const LOGIN_FAILED = "Email or password incorrect";
-export const LOGIN_BLOCKED = "Too many failed attempts. Try again in a few minutes.";
+// Blocked messages say "later", not how long, so they do not reveal when the block ends.
+export const LOGIN_BLOCKED = "Too many failed attempts. Try again later.";
+export const REGISTER_BLOCKED = "Too many sign-up attempts. Try again later.";
 
 // Pantry messages.
 export const ENTER_AMOUNT = "Enter an amount greater than zero, with at most two decimal places.";
@@ -84,16 +86,15 @@ export const INITIAL_GROUP_NO_OWNER_CHANGE = "The initial group cannot change ow
 export const CHOOSE_NEW_OWNER = "Choose a member of this group as the new owner.";
 export const OWNER_NOT_CHANGED = "The owner could not be changed. Reload the page and try again.";
 export const INITIAL_GROUP_NO_DELETE = "A user's initial group cannot be deleted.";
+export const PRIMARY_GROUP_NO_MEMBERS = "The initial group belongs to its owner alone. It cannot have other members.";
 export const CONFIRM_GROUP_NAME = "Type the group name exactly to confirm deletion.";
 export function groupNameTooLong(max: number): string {
   return `Group names can be at most ${max} characters.`;
 }
-export function noUserNamed(firstName: string, lastName: string): string {
-  return `No user named "${firstName} ${lastName}".`;
-}
-export function alreadyInGroup(firstName: string, lastName: string): string {
-  return `${firstName} ${lastName} is already in this group.`;
-}
+// One message for an unknown name and a name already in the group, so the lookup cannot tell
+// which people are registered.
+export const ADD_MEMBER_GENERIC = "Could not add that member. Check the name and try again.";
+export const ADD_MEMBER_BLOCKED = "Too many attempts to add members. Try again later.";
 
 // Account messages.
 export const ENTER_FULL_NAME_SPACED = "Enter a first name and a last name, separated by a space.";
@@ -101,6 +102,7 @@ export const ENTER_YOUR_NAME = "Enter your first and last name.";
 export const ENTER_VALID_EMAIL = "Enter a valid email address.";
 export const EMAIL_IN_USE = "Email is already in use.";
 export const PASSWORD_INCORRECT = "Current password is incorrect";
+export const PASSWORD_BLOCKED = "Too many password attempts. Try again later.";
 export const SET_PASSWORD_FIRST = "Set a password first";
 export const NOT_A_VALID_EMAIL = "Not a valid email";
 export const EMAIL_UNCHANGED = "Email already matches";
@@ -111,8 +113,14 @@ export const SET_PASSWORD_BEFORE_DELETE = "Set a password before deleting this a
 export function passwordLengthRule(min: number, max: number): string {
   return `Password does not meet the length requirements: ${min}-${max} char length`;
 }
-export function alreadyRegistered(firstName: string, lastName: string): string {
-  return `"${firstName} ${lastName}" is already registered.`;
+// Shown for a taken email or name, so a sign-up cannot reveal which one is registered.
+export const REGISTRATION_FAILED = "Could not create an account with these details. Sign in if you already have one.";
+export function emailTooLong(max: number): string {
+  return `Email addresses can be at most ${max} characters.`;
+}
+
+export function chooseNewOwner(groupName: string): string {
+  return `Choose a new owner for "${groupName}".`;
 }
 
 // The status page for an expected error: an HttpError, or a request body over the size limit.

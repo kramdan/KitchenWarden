@@ -10,12 +10,12 @@ import { resolveSession } from "./lib/auth/middleware.js";
 import { createHomeRouter } from "./routes/home.js";
 import { createAuthRouter } from "./routes/auth.js";
 import { createAccountRouter } from "./routes/account.js";
-import { createDevRouter } from "./routes/dev.js";
 import { createPantryRouter } from "./routes/pantry.js";
 import { createGroupRouter } from "./routes/group.js";
 import { createRecipeRouter } from "./routes/recipe.js";
 
-export function createApp(deps: Dependencies): express.Express {
+// devRouter is passed in by main.ts, which loads it only when DEV_TOOLS is on.
+export function createApp(deps: Dependencies, devRouter?: express.Router): express.Express {
 
     const app = express();
     app.set("trust proxy", deps.trustedProxyHops);
@@ -60,7 +60,7 @@ Expires: ${rfcTS.toISOString()}`);
     // Cache policy. Pages that carry session data or CSRF tokens are never stored by the
     // browser or a proxy. The splash page is revalidated on each visit. Assets are versioned
     // in layout.ts, so they can be cached for a long time.
-    const isPrivatePath = (requestPath: string) => /^\/(auth|account|pantry)(\/|$)/.test(requestPath);
+    const isPrivatePath = (requestPath: string) => /^\/(auth|account|pantry|group|recipe)(\/|$)/.test(requestPath);
     app.use((req, res, next) => {
         if (req.path === "/") {
             res.set("Cache-Control", "no-cache");
@@ -83,9 +83,9 @@ Expires: ${rfcTS.toISOString()}`);
     app.use(cookieParser());
     app.use(express.urlencoded({ extended: false, limit: deps.maxRequestBodyBytes }));
     app.use(resolveSession);
-    if (deps.devTools) {
+    if (deps.devTools && devRouter) {
         console.warn("Dev tools enabled: /health and /reset are available");
-        app.use(createDevRouter(deps));
+        app.use(devRouter);
     }
     app.use(createHomeRouter(deps));
     app.use(createAuthRouter(deps));

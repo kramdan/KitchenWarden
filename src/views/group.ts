@@ -178,10 +178,11 @@ function centerPanel(input: GroupPageInput, selected: SelectedGroupView | undefi
         </article>
         <article class="card">
           <h2>Manage members</h2>
+          ${selected.isPrimary ? `<p class="note">This is the initial group. It belongs to its owner alone.</p>` : ""}
           <form method="post" action="/group/members/add">
             ${csrf}
             ${groupField}
-            <fieldset${ownerLock}>
+            <fieldset${ownerLock}${selected.isPrimary ? " disabled" : ""}>
               <h3>Add a member</h3>
               <label class="field">
                 First name

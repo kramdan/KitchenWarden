@@ -8,8 +8,10 @@ import { setGroupName } from "../db/queries/setgroupname.js";
 import { getUser } from "../db/queries/userget.js";
 import { usersGetByIds } from "../db/queries/usersbyids.js";
 import type { Group, User } from "../db/schema.js";
+import { isBlocked, recordFailure } from "../auth/rateLimit.js";
 import {
-  alreadyInGroup,
+  ADD_MEMBER_BLOCKED,
+  ADD_MEMBER_GENERIC,
   CHOOSE_NEW_OWNER,
   CONFIRM_GROUP_NAME,
   ENTER_FIRST_AND_LAST_NAME,
@@ -23,9 +25,9 @@ import {
   INITIAL_GROUP_NO_DELETE,
   INITIAL_GROUP_NO_OWNER_CHANGE,
   NAME_LETTERS_ONLY,
-  noUserNamed,
   NOT_A_GROUP_MEMBER,
   OWNER_NOT_CHANGED,
+  PRIMARY_GROUP_NO_MEMBERS,
   USER_NO_LONGER_EXISTS,
 } from "../../errors.js";
 import { MAX_GROUP_NAME_LENGTH } from "../limits.js";
@@ -123,6 +125,10 @@ export async function createGroup(user: User, input: string): Promise<Group> {
 
 export async function addMember(user: User, groupId: string, firstInput: string, lastInput: string): Promise<void> {
   const group = await ownedGroup(user, groupId);
+  // A primary group belongs to its owner alone, so deleting the account never removes other people's access.
+  if (group.isPrimary) {
+    throw new GroupError(PRIMARY_GROUP_NO_MEMBERS);
+  }
   const firstName = firstInput.trim().toLowerCase();
   const lastName = lastInput.trim().toLowerCase();
   if (!firstName || !lastName) {
@@ -131,12 +137,15 @@ export async function addMember(user: User, groupId: string, firstInput: string,
   if (!NAME_REGEX.test(firstName) || !NAME_REGEX.test(lastName)) {
     throw new GroupError(NAME_LETTERS_ONLY);
   }
-  const target = await getUser(firstName, lastName);
-  if (!target) {
-    throw new GroupError(noUserNamed(firstName, lastName));
+  // Each failed lookup counts against the owner, so the name lookup cannot be run at volume.
+  const limitKey = `add-member:${user.id}`;
+  if (isBlocked(limitKey)) {
+    throw new GroupError(ADD_MEMBER_BLOCKED);
   }
-  if (target.id === group.userId || group.accessIds.includes(target.id)) {
-    throw new GroupError(alreadyInGroup(firstName, lastName));
+  const target = await getUser(firstName, lastName);
+  if (!target || target.id === group.userId || group.accessIds.includes(target.id)) {
+    recordFailure(limitKey);
+    throw new GroupError(ADD_MEMBER_GENERIC);
   }
   await giveGroupAccess(target, group);
 }
