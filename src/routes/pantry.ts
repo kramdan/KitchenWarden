@@ -165,12 +165,15 @@ async function consumePage(
   extra: { amount?: string; unit?: string; error?: string } = {},
 ): Promise<string> {
   const { groupId, food } = await selectionFor(user, query);
+  // The default unit is the one the food's most recent batch is kept in, as on the stock page.
+  // A unit the user already chose (or submitted with an error) is kept.
   return renderConsumePage({
     csrfToken,
     groupId,
     units: [...AMOUNT_UNITS],
     food,
     ...extra,
+    unit: extra.unit ?? food?.batches[food.batches.length - 1]?.unit,
   });
 }
 
