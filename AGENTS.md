@@ -17,6 +17,11 @@ them exist.
 
 Run commands from the repository root.
 
+- Run npm and git commands bare, one command per shell call. Do not pipe them
+  (`|`), redirect them (`>`, `2>&1`), or chain them with `;`. Do not add
+  `grep`, `head`, `echo`, or `ls` around them. The shell allowlist denies those
+  forms, and the denial does not say why. Read the output from the tool result.
+
 - Start the server with `npm run start:dev` to run it.
 - Type-check the codebase before finishing a change to it.
 - Database reset and user reset are destructive. Do not run them without
