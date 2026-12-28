@@ -3,15 +3,19 @@
 KitchenWarden is a local-first kitchen inventory and meal-planning project.
 
 - The web app: an Express server that serves server-rendered pages for sign-up,
-  login, and account management. It uses an ORM over a local PostgreSQL database.
+  login, account management, groups, and the pantry. It uses an ORM over a local
+  PostgreSQL database.
 - The schema: the database schema definition. It is the contract for the app's
   data.
 - Dev tooling: local-only scripts and docs.
 
-Current state: web accounts (sign-up, login, sessions, and account editing) exist.
-The command-line tool has been removed. Food inventory, recipes, meal planning,
-and nutrition features are planned but not implemented. Do not assume APIs for
-them exist.
+Current state: web accounts (sign-up, login, sessions, and account editing) and
+groups exist. Each user has a primary group, and users can create more groups and
+share them with members. The pantry page (`/pantry`) stocks, consumes, edits, and
+deletes food items per group. The recipe page (`/recipe`) is a stub that picks a
+group and shows placeholder text. The command-line tool has been removed. Recipe
+storage, meal planning, and nutrition features are planned but not implemented.
+Do not assume APIs for them exist.
 
 ## Verification
 
@@ -42,8 +46,12 @@ of an unrelated change.
 
 - Install dependencies at the repository root.
 - Copy `src/.env.example` to `src/.env`. That file is gitignored and holds local
-  settings: `DATABASE_URL` and `DOWNLOAD_SIGNING_KEY`. `src/env.ts` loads it, and
-  the entry points import it first.
+  settings. `HOST`, `DATABASE_URL`, and `DOWNLOAD_SIGNING_KEY` (64 hex characters)
+  are required. `PORT` (default 3000), `APP_ORIGIN`, and `TRUST_PROXY_HOPS`
+  (default 0) are optional. `src/env.ts` loads the file, and the entry points
+  import it first.
+- Never set `DEV_TOOLS` in `src/.env` or in the Docker env file. `npm run start:dev`
+  sets it.
 - Environment variables set in the shell take precedence over `src/.env`.
 - Docker: run `npm run build`, then `docker build -t kitchenwarden .`. The image
   runs `dist/main.js`. Pass the settings at run time with
@@ -54,24 +62,28 @@ of an unrelated change.
 - Change the schema first; it is the contract for the app's data.
 - Generate migrations from the schema, review the generated migration, then
   apply it.
-- A generated migration aborts if the food items table holds rows, because each
-  row must be assigned a user ID before the non-null constraint can apply. Say so
-  before running it against a populated dev database.
+- A new NOT NULL column with no default fails on a table that already has rows.
+  Say so before running such a migration against a populated dev database.
 - Never hand-edit generated migrations, their snapshots or metadata, or build
   output.
-- Use the built-in crypto source for IDs, as the existing ID helper does.
+- Row IDs are UUIDs with a database default (`defaultRandom()`). Use the built-in
+  `node:crypto` for any ID or token made in app code, as `src/lib/auth` does.
 
 ## Conventions
 
 - TypeScript is strict. Match the style of the file you are editing.
 - Code follows ES module conventions: relative imports include the `.js`
   extension.
-- Store dates as ISO `YYYY-MM-DD` text. Let the ORM handle timestamps with the
-  database's built-in unix-epoch default.
+- Calendar dates, such as `food_items.expires_at`, use the Postgres `date` type. The
+  ORM reads and writes them as ISO `YYYY-MM-DD` text. Timestamps use the Postgres
+  `timestamp` type with `defaultNow()`, and `updated_at` is set by `$onUpdate`.
 - Error messages should be user-readable.
 - Views are render functions in `src/views/<area>.ts`. Routes are factories in
   `src/routes/<area>.ts`, mounted only from `src/app.ts`. Views never read the
   request, the database, or cookies.
+- Routes call services in `src/lib/services/<area>.ts`, and services call the
+  query functions in `src/lib/db/queries/`. Routes do not query the database
+  directly.
 
 ## Boundaries
 
@@ -88,8 +100,9 @@ of an unrelated change.
 - Keep environments isolated. Do not change database names without discussing
   the migration impact.
 - Treat session and account handling (`src/lib/auth`, `src/routes/auth.ts`,
-  `src/routes/account.ts`) as security-sensitive. Ask before changing their
-  behavior.
+  `src/routes/account.ts`, and the password and rate-limit checks in
+  `src/lib/services/accountServices.ts` and `src/lib/services/groupServices.ts`)
+  as security-sensitive. Ask before changing their behavior.
 
 ## Working style
 

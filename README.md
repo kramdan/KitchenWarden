@@ -25,6 +25,7 @@ Eventually this ends up being no more than "log right on in and check it out", b
    cp src/.env.example src/.env
    ```
    Edit `src/.env` and set:
+   - `HOST`: the address the server listens on. Use `127.0.0.1` to keep the site on localhost
    - `DATABASE_URL`: your PostgreSQL connection string, for example `postgresql://USER:PASSWORD@127.0.0.1:5432/kwr_dev`
    - `DOWNLOAD_SIGNING_KEY`: 64 hexadecimal characters. You can generate one with `openssl rand -hex 32`
 3. Apply the database migrations:
@@ -46,21 +47,23 @@ Eventually this ends up being no more than "log right on in and check it out", b
 
 ### Web pages
 - `/` is the home page. Signed-in users are redirected to `/account`.
-- `/auth/register` creates an account. Names contain letters only. Email is required and is stored in lowercase.
+- `/auth/register` creates an account. Names are single words of letters, with no spaces. Email is required and is stored in lowercase.
 - `/auth/login` signs in with your email and password.
 - `/account` changes your email, phone number, or password, or deletes your account.
+- `/pantry` lists the food in a group. Owners and members can stock items (`/pantry/stock`) and consume them (`/pantry/consume`). Only the group owner can change details (`/pantry/edit`) or delete items (`/pantry/delete`).
+- `/group` shows a group and its members. `/group/new` creates a group. The owner can rename the group, manage its members, hand ownership to a member, and delete the group after typing its name. The initial group belongs to its owner alone, so it cannot be deleted or handed over.
 - The menu at the top right of each signed-in page links to your account and signs you out.
 
 `npm run start:dev` and `npm run start:build` serve the site on localhost only. Set `PORT` to use another port.
 
-Sessions end 60 minutes after the last request, and at most 24 hours after sign-in. Failed logins are limited to 5 in 15 minutes per email and per client IP. The counters are kept in memory and reset when the server restarts.
+Sessions end 60 minutes after the last request, and at most 24 hours after sign-in. Failed logins are limited per email and per client IP. After 5 failures in 15 minutes, that email or IP is blocked for 60 minutes. Sign-up attempts from public addresses are limited the same way. The counters are kept in memory and reset when the server restarts.
 
 ## Contributing
 
 ### Clone the repo
 
 ```bash
-git clone https://github.com/kramdan/KitchenWarden@latest
+git clone https://github.com/kramdan/KitchenWarden.git
 cd KitchenWarden
 ```
 
@@ -96,16 +99,16 @@ docker run --rm -it --network host --env-file src/.env kitchenwarden
 npm run test
 ```
 
-The test suite is being rewritten, so it may report no tests until that is done.
+The suite uses the Node test runner (`node:test`) and covers the `tests/*.test.ts` files. It does not touch the dev database or `src/.env`.
 
 ### Reset users
 
-Not available. The reset command was removed with the command-line tool. The reset code remains in `src/dev` and will return as a web route. That route needs explicit approval, because it deletes every registered user.
+Use the dev tools reset described under Dev tools. It deletes every registered user, so it needs explicit approval before you run it.
 
 ## Using Agents
-Agents are used in this project, though not solely or extensively, and there are included in the project some files that can assist you if you choose to use them yourself. You take responsibility for anything the agent or model writes at your instruction, and anything written by AI must be reviewed by a human before believing it ready for production and/or distribution.
+Agents are used in this project, though not solely or extensively, and some files are included in the project that can assist you if you choose to use them yourself. You take responsibility for anything the agent or model writes at your instruction, and anything written by AI must be reviewed by a human before considering it ready for production and/or distribution.
 
-## Intended Development path (Psuedocode):
+## Intended development path:
 
 1. Ingestion, sorting, and removal of food items
     - Food ingestion will be both manual and via barcode scanning. This will allow the product to be cataloged based off of producer's intentions as well as stats such as weight, nutritional facts, best-by/expiration dates, and more.
@@ -115,18 +118,18 @@ Agents are used in this project, though not solely or extensively, and there are
 2. Recipe tracking, creation, calculations, and replacements
     - Recipe tracking will be done either by linking to a website with your recipe, or creating your own by hand (Will need website capability to allow it to work on non-phone devices)
     - Creation will involve making steps, listing ingredients and sizes, and calculating serving sizes so recipe can be portioned up and down as needed by individual needs
-    - Calculations will take from storage and calculate ingredients needed, have, and check for discrepancies between some ingredients (for example: black pepper and bell pepper might be called "Pepper" in some recipes, and system will ensure correct ingredient is used). If ingredients are not available but a replacement is (butter vs margarine, buttermilk vs milk+vingegar mix, etc.) then the replacement will be suggested along with locations to grab the original ingredient.
+    - Calculations will take from storage and calculate ingredients needed, have, and check for discrepancies between some ingredients (for example: black pepper and bell pepper might be called "Pepper" in some recipes, and system will ensure correct ingredient is used). If ingredients are not available but a replacement is (butter vs margarine, buttermilk vs milk+vinegar mix, etc.) then the replacement will be suggested along with locations to grab the original ingredient.
 
 3. Scheduling meals and prep-assist
     - Integration with calendars to allow user to schedule meals for days of the week or time period of their choosing.
-    - Reminders will be sent to help users to prep meals, this will be intended to include times for slow cookers, reminding user when to start and check appliance for readiness (this can include marintaing and settling in fridge, freezing in freezer, and others).
+    - Reminders will be sent to help users to prep meals, this will be intended to include times for slow cookers, reminding user when to start and check appliance for readiness (this can include marinating and settling in fridge, freezing in freezer, and others).
     - Application will be able to schedule ordering goods from stores of choice on set periods, or one time purchases setup in advance.
 
-4. Health assitance and nutrition tracking
-    - Application will take nutrion facts from goods and recipes and use them to give insight into users nutrional intake including (but not limited to): Calories (Energy intake), Protein intake, Unhealthy vs Healthy Carbohydrate intake, Unhealthy vs Healthy Fat intake, Vitamins, Minerals, as much as is shown by nutritional facts and known facts about foods ingeneral.
+4. Health assistance and nutrition tracking
+    - Application will take nutrition facts from goods and recipes and use them to give insight into users nutritional intake including (but not limited to): Calories (Energy intake), Protein intake, Unhealthy vs Healthy Carbohydrate intake, Unhealthy vs Healthy Fat intake, Vitamins, Minerals, as much as is shown by nutritional facts and known facts about foods in general.
     - Application will be able to look at goods and determine if a healthier alternative is available, mainly looking to root out artificial chemicals, dyes, and flavorings.
     - Application will be able to sync with other health apps to assist in the tracking of weight by providing intake information to apps allowed by user.
 
 5. Other features and assistants
     - Tips and Tricks for cooking, storage of goods, and storage of cooked items
-    - Food facts to assist users to know what makes particular foods good and others bad (or less desireable than alternatives).
+    - Food facts to assist users to know what makes particular foods good and others bad (or less desirable than alternatives).

@@ -43,7 +43,7 @@ export const amountUnitEnum = pgEnum("amount_unit", [
 // Roles within a group. The owner is not a role: it is the user whose primary group this is.
 export const groupRoleEnum = pgEnum("group_role", ["manager", "consumer", "provider", "general"]);
 
-// A group owns food items. Users share a group's items through membership in user_groups.
+// A group owns food items. Users share a group's items through the access_ids list on the group.
 export const groups = pgTable("groups", {
   id: uuid("id").primaryKey().defaultRandom().notNull(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
