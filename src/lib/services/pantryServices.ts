@@ -6,6 +6,7 @@ import { setFoodItem } from "../db/queries/setfooditem.js";
 import { amountUnitEnum, foodItems, foodTypeEnum, type Group, type User } from "../db/schema.js";
 import { canConvert, fromBase, toBase, type AmountUnit } from "../units.js";
 import {
+  BARCODE_INVALID,
   cannotConsumeAs,
   CHOOSE_CONSUME_UNIT,
   CHOOSE_FOOD_TYPE,
@@ -24,12 +25,14 @@ import {
   notesTooLong,
   OWNER_ONLY_FOOD,
   PantryError,
+  PRODUCT_LOOKUP_OFF,
   SELECT_AT_LEAST_ONE_FOOD_ITEM,
   SELECTED_ITEMS_GONE,
   tooManyFoodItems,
 } from "../../errors.js";
 import { MAX_FOOD_NAME_LENGTH, MAX_NOTES_LENGTH } from "../limits.js";
 import { listGroups, selectGroup } from "./groupServices.js";
+import { lookupProduct, parseBarcode, productAmount, productFoodType, type ProductInfo } from "./productServices.js";
 
 export const FOOD_TYPES = foodTypeEnum.enumValues;
 export const AMOUNT_UNITS = amountUnitEnum.enumValues;
@@ -38,8 +41,8 @@ export type FoodType = (typeof FOOD_TYPES)[number];
 // Items expiring within this many days are flagged as soon to expire.
 export const NEAR_EXPIRY_DAYS = 3;
 
-// The same rule the food_items_name check enforces: words of letters, single spaces between them.
-const FOOD_NAME_REGEX = /^[A-Za-z]+( [A-Za-z]+)*$/;
+// The same rule the food_items_name check enforces: letters, digits, single spaces, and common punctuation.
+const FOOD_NAME_REGEX = /^[A-Za-z0-9][A-Za-z0-9 '&,.()%+/-]*$/;
 // Allergen and dietary entries: lowercase words separated by single spaces.
 const WORD_ENTRY_REGEX = /^[a-z]+( [a-z]+)*$/;
 // Up to eight whole digits and two decimals, matching numeric(10, 2).
@@ -55,6 +58,8 @@ export type FoodFormInput = {
   allergens: string;
   dietaryInfo: string;
   notes: string;
+  // Optional. Stock only: the GTIN digits from the barcode field.
+  barcode?: string;
 };
 
 export type FoodValues = {
@@ -394,10 +399,37 @@ async function itemIn(groupId: string, itemId: string): Promise<PantryItem> {
   return { ...item, expiry: expiryStatus(item.expiresAt, localToday()) };
 }
 
+// Looks up a barcode for the stock form. Only group members may use it. Nothing is saved.
+export async function lookupForStock(user: User, groupId: string, barcode: string, enabled: boolean): Promise<ProductInfo> {
+  await requireMember(user, groupId);
+  const code = parseBarcode(barcode);
+  if (!code) {
+    throw new PantryError(BARCODE_INVALID);
+  }
+  if (!enabled) {
+    throw new PantryError(PRODUCT_LOOKUP_OFF);
+  }
+  return await lookupProduct(code);
+}
+
+// Fills the blank stock fields from a product. Anything the user already typed is kept.
+export function prefillFromProduct(product: ProductInfo, input: FoodFormInput): FoodFormInput {
+  const amount = productAmount(product.quantity);
+  return {
+    ...input,
+    name: input.name || product.name,
+    foodType: input.foodType || productFoodType(product.categories) || "",
+    amount: input.amount || amount.amount,
+    unit: input.unit || amount.unit,
+    allergens: input.allergens || product.allergens.join(", "),
+    barcode: product.barcode,
+  };
+}
+
 export async function stockItem(user: User, groupId: string, input: FoodFormInput): Promise<void> {
   await requireMember(user, groupId);
   const values = parseFoodForm(input);
-  await newFoodItem({ groupId, ...values });
+  await newFoodItem({ groupId, ...values, barcode: parseBarcode(input.barcode) });
 }
 
 export async function changeItemDetails(

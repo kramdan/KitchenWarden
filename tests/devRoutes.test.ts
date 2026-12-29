@@ -197,6 +197,12 @@ describe("dev routes", () => {
       await res.text();
       assert.equal(res.status, 404);
     });
+
+    it("returns 404 for the scanner library when dev tools are off", async () => {
+      const res = await get("/assets/vendor/quagga2/quagga.min.js");
+      await res.text();
+      assert.equal(res.status, 404);
+    });
   });
 
   describe("with devTools enabled", () => {
@@ -242,6 +248,14 @@ describe("dev routes", () => {
       assert.equal(res.status, 200);
       assert.equal(handlerReset.mock.callCount(), 1);
       assert.ok(html.includes("There were no users to delete."));
+    });
+
+    it("serves the scanner library as JavaScript at /assets/vendor/quagga2/quagga.min.js", async () => {
+      const res = await get("/assets/vendor/quagga2/quagga.min.js");
+      const body = await res.text();
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get("content-type") ?? "", /javascript/);
+      assert.ok(body.length > 0);
     });
   });
 });

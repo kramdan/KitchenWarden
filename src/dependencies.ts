@@ -10,6 +10,7 @@ export type Dependencies = {
   trustedProxyHops: number;
   downloadSigningKey: Buffer;
   devTools: boolean;
+  productLookupEnabled: boolean;
   db: Db;
 };
 
@@ -55,6 +56,7 @@ export function initDependencies(
     maxPublicProductResults: 50,
     downloadSigningKey: Buffer.from(downloadSigningKey, 'hex'),
     devTools: env.DEV_TOOLS === "true",
+    productLookupEnabled: env.PRODUCT_LOOKUP === "true",
   };
 
   return { ...values, db: openDatabase() };

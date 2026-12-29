@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --experimental-test-module-mocks --import tsx --test tests/*.test.ts",
-    "build": "tsc -p tsconfig.build.json && cp -r src/assets/. dist/assets/ && cp -r src/views/aesthetics/. dist/views/aesthetics/",
+    "build": "tsc -p tsconfig.build.json && cp -r src/assets/. dist/assets/ && cp -r src/views/aesthetics/. dist/views/aesthetics/ && mkdir -p dist/assets/vendor/quagga2 && cp node_modules/@ericblade/quagga2/dist/quagga.min.js node_modules/@ericblade/quagga2/LICENSE dist/assets/vendor/quagga2/",
     "start:build": "node ./dist/main.js",
     "start:dev": "DEV_TOOLS=true tsx ./src/main.ts",
     "typecheck": "npx tsc --noEmit",
@@ -36,6 +36,7 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
+    "@ericblade/quagga2": "1.15.0",
     "argon2": "^0.45.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",

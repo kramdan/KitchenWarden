@@ -101,6 +101,16 @@ describe("initDependencies", () => {
     assert.equal(initDependencies(envWith({ DEV_TOOLS: "false" })).devTools, false);
   });
 
+  it("turns on product lookup only when PRODUCT_LOOKUP is exactly 'true'", () => {
+    assert.equal(initDependencies(envWith({ PRODUCT_LOOKUP: "true" })).productLookupEnabled, true);
+    assert.equal(initDependencies(envWith({ PRODUCT_LOOKUP: "1" })).productLookupEnabled, false);
+    assert.equal(initDependencies(envWith({ PRODUCT_LOOKUP: "TRUE" })).productLookupEnabled, false);
+  });
+
+  it("keeps product lookup off when PRODUCT_LOOKUP is unset", () => {
+    assert.equal(initDependencies(envWith()).productLookupEnabled, false);
+  });
+
   it("returns the database opened by openDatabase", () => {
     const deps = initDependencies(envWith());
 

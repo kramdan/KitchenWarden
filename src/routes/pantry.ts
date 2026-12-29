@@ -13,12 +13,15 @@ import {
   type FoodFormInput,
   loadPantryPage,
   loadRemovals,
+  lookupForStock,
   MAX_SELECTED_ITEMS,
   NEAR_EXPIRY_DAYS,
   type PantryQuery,
+  prefillFromProduct,
   removeItems,
   stockItem,
 } from "../lib/services/pantryServices.js";
+import type { ProductInfo } from "../lib/services/productServices.js";
 import {
   type FoodFormValues,
   type PantryPageInput,
@@ -71,6 +74,7 @@ function foodFormFrom(body: Record<string, unknown> | undefined): FoodFormInput 
     allergens: formText(body?.allergens),
     dietaryInfo: formText(body?.dietary_info),
     notes: formText(body?.notes),
+    barcode: formText(body?.barcode),
   };
 }
 
@@ -116,6 +120,7 @@ function stockPage(
   values?: Partial<FoodFormValues>,
   error?: string,
   suggestedFrom?: string,
+  product?: ProductInfo,
 ): string {
   return renderStockPage({
     csrfToken,
@@ -125,6 +130,7 @@ function stockPage(
     values,
     suggestedFrom,
     error,
+    product: product ? { name: product.name, quantity: product.quantity, categories: product.categories } : undefined,
   });
 }
 
@@ -234,6 +240,26 @@ export function createPantryRouter(deps: Dependencies): express.Router {
       pantryUrl(groupId, "stocked"),
       async (message) => stockPage(res.locals.csrfToken, groupId, values, message),
     );
+  });
+
+  // Looks up a barcode and fills the blank stock fields from it. Nothing is saved.
+  router.post("/pantry/stock/lookup", requireSession, requireCsrf, async (req, res) => {
+    const user: User = res.locals.user;
+    const groupId = formText(req.body?.group_id);
+    const input = foodFormFrom(req.body);
+    let product: ProductInfo | undefined;
+    let message: string | undefined;
+    try {
+      product = await lookupForStock(user, groupId, input.barcode ?? "", deps.productLookupEnabled);
+    } catch (error) {
+      if (!(error instanceof PantryError)) {
+        throw error;
+      }
+      message = error.message;
+    }
+    logEvent("product_lookup", { userId: user.id, groupId, found: product !== undefined });
+    const values = product ? prefillFromProduct(product, input) : input;
+    res.type("html").send(stockPage(res.locals.csrfToken, groupId, values, message, undefined, product));
   });
 
   // Change details: lists the food's batches, or edits one batch. Owner only.

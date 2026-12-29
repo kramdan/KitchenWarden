@@ -24,6 +24,11 @@ export const foodTypeEnum = pgEnum("food_type", [
     "nut_seed",
     "dairy",
     "protein",
+    "snack",
+    "beverage",
+    "sweet",
+    "condiment",
+    "herb_spice",
     "other",
 ]);
 
@@ -125,11 +130,27 @@ export const foodItems = pgTable(
     allergens: text("allergens").array().notNull().default(sql`'{}'::text[]`),
     dietaryInfo: text("dietary_info").array().notNull().default(sql`'{}'::text[]`),
     notes: text("notes"),
+    // The GTIN digits from a scan or typed entry, when the batch was stocked with one.
+    barcode: text("barcode"),
   },
   (table) => [
     check("food_items_amount_positive", sql`${table.amount} > 0`),
-    check("food_items_name", sql`${table.name} ~ '^[A-Za-z]+( [A-Za-z]+)*$'`),
+    check("food_items_name", sql`${table.name} ~ '^[A-Za-z0-9][A-Za-z0-9 ''&,.()%+/-]*$'`),
     index("food_items_expires_at_idx").on(table.expiresAt),
     index("food_items_allergens_idx").using("gin", table.allergens),
+    index("food_items_barcode_idx").on(table.barcode),
   ],
 );
+
+// Product details from Open Food Facts, cached so a barcode is looked up at most once.
+// Only products that were found are stored, so a miss is retried on the next scan.
+export const productCache = pgTable("product_cache", {
+  barcode: text("barcode").primaryKey(),
+  name: text("name").notNull(),
+  quantity: text("quantity"),
+  categories: text("categories").array().notNull().default(sql`'{}'::text[]`),
+  allergens: text("allergens").array().notNull().default(sql`'{}'::text[]`),
+  fetchedAt: timestamp("fetched_at").notNull().defaultNow(),
+});
+
+export type ProductCache = typeof productCache.$inferSelect;

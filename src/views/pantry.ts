@@ -1,6 +1,10 @@
-import { csrfField, errorLine, escapeHtml, noticeLine, renderPage } from "./layout.js";
+import { csrfField, errorLine, escapeHtml, noticeLine, renderPage, versionedAssetUrl } from "./layout.js";
 import type { GroupLink } from "./group.js";
-import { MAX_FOOD_NAME_LENGTH, MAX_NOTES_LENGTH } from "../lib/limits.js";
+import { MAX_BARCODE_LENGTH, MAX_FOOD_NAME_LENGTH, MAX_NOTES_LENGTH } from "../lib/limits.js";
+
+// The vendored scanner library is served at a fixed URL in dev and from dist/ in the build.
+const SCANNER_JS = "/assets/vendor/quagga2/quagga.min.js";
+const SCAN_JS = versionedAssetUrl("scripts/barcode-scan.js");
 
 export type ExpiryView = { status: "expired" | "soon" | "fresh"; label: string };
 
@@ -13,6 +17,7 @@ export type FoodFormValues = {
   allergens: string;
   dietaryInfo: string;
   notes: string;
+  barcode?: string;
 };
 
 export type PantryItemView = {
@@ -64,6 +69,13 @@ export type PantryPageInput = {
   error?: string;
 };
 
+// The product found by a barcode lookup, as the stock page shows it.
+export type StockProductView = {
+  name: string;
+  quantity: string | null;
+  categories: string[];
+};
+
 // Each action has its own page. Every page links back to the list for the same group.
 export type StockPageInput = {
   csrfToken: string;
@@ -74,6 +86,7 @@ export type StockPageInput = {
   // Set when the values were filled in from the batches of this food.
   suggestedFrom?: string;
   error?: string;
+  product?: StockProductView;
 };
 
 export type EditPageInput = {
@@ -434,7 +447,7 @@ function foodFields(foodTypes: string[], units: string[], values: Partial<FoodFo
 
   return `<label class="field">
               Food name
-              <input type="text" name="name" value="${escapeHtml(v.name)}" maxlength="${MAX_FOOD_NAME_LENGTH}" pattern="[A-Za-z]+( [A-Za-z]+)*" required>
+              <input type="text" name="name" value="${escapeHtml(v.name)}" maxlength="${MAX_FOOD_NAME_LENGTH}" pattern="[A-Za-z0-9][A-Za-z0-9 '&amp;,.\(\)%+\/\-]*" required>
             </label>
             <label class="field">
               Food type
@@ -466,6 +479,35 @@ function foodFields(foodTypes: string[], units: string[], values: Partial<FoodFo
             </label>`;
 }
 
+// The barcode entry. The lookup button fills the food fields; the scan button uses the camera.
+// The camera button and the manual entry. "Enter manually" opens the field with the stock page script;
+// without the script the field stays visible. Enter in the field runs the lookup (see renderStockPage).
+function barcodeFields(barcode: string | undefined): string {
+  return `<div class="barcode-row">
+              <button class="button" type="button" id="scan-barcode">Scan with camera</button>
+              <button class="button" type="button" id="enter-barcode" hidden>Enter manually</button>
+              <label class="field" id="barcode-field">
+                Barcode (optional)
+                <input type="text" id="barcode-input" name="barcode" value="${escapeHtml(barcode ?? "")}" inputmode="numeric" maxlength="${MAX_BARCODE_LENGTH}" pattern="[0-9]{8}|[0-9]{12,14}" placeholder="8, 12, 13, or 14 digits">
+              </label>
+            </div>
+            <div id="scan-panel" hidden></div>`;
+}
+
+// The product a lookup found. Its details are filled into the form below.
+function productPanel(product: StockProductView | undefined): string {
+  if (!product) {
+    return "";
+  }
+  const categories = product.categories.map((tag) => tag.replace(/-/g, " ")).join(", ");
+  return `<div class="card product-info">
+              <h2>${escapeHtml(product.name)}</h2>
+              ${product.quantity ? `<p>Quantity: ${escapeHtml(product.quantity)}</p>` : ""}
+              ${categories ? `<p>Categories: ${escapeHtml(categories)}</p>` : ""}
+              <p class="note">Product data from Open Food Facts. Check the details before adding.</p>
+            </div>`;
+}
+
 // Stock page: add a new batch of food.
 export function renderStockPage(input: StockPageInput): string {
   return renderPage(
@@ -480,11 +522,16 @@ export function renderStockPage(input: StockPageInput): string {
       ${csrfField(input.csrfToken)}
       <input type="hidden" name="group_id" value="${escapeHtml(input.groupId)}">
       <fieldset>
+        ${productPanel(input.product)}
+        ${barcodeFields(input.values?.barcode)}
         ${foodFields(input.foodTypes, input.units, input.values)}
         <button class="button" type="submit">Add food</button>
+        <button type="submit" id="barcode-lookup" formaction="/pantry/stock/lookup" formnovalidate hidden>Look up barcode</button>
       </fieldset>
     </form>
   </article>
+  <script src="${SCANNER_JS}" defer></script>
+  <script src="${SCAN_JS}" defer></script>
   ${backLink(input.groupId)}`,
     { csrfToken: input.csrfToken },
   );

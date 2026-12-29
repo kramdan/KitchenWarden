@@ -28,6 +28,7 @@ Eventually this ends up being no more than "log right on in and check it out", b
    - `HOST`: the address the server listens on. Use `127.0.0.1` to keep the site on localhost
    - `DATABASE_URL`: your PostgreSQL connection string, for example `postgresql://USER:PASSWORD@127.0.0.1:5432/kwr_dev`
    - `DOWNLOAD_SIGNING_KEY`: 64 hexadecimal characters. You can generate one with `openssl rand -hex 32`
+   - `PRODUCT_LOOKUP`: optional. Set it to `true` to look up barcodes through Open Food Facts. It is off by default.
 3. Apply the database migrations:
    ```
    npm run migrate
@@ -41,7 +42,7 @@ Eventually this ends up being no more than "log right on in and check it out", b
 
 ## Dev tools
 
-`npm run start:dev` sets `DEV_TOOLS=true`, which enables `/health` and `/reset`. `/reset` shows a confirmation page, and its button deletes every user account. Do not set `DEV_TOOLS` in `src/.env` or in the Docker run; those must keep the dev routes off.
+`npm run start:dev` sets `DEV_TOOLS=true`, which enables `/health`, `/reset`, and the dev copy of the scanner library at `/assets/vendor/quagga2/quagga.min.js`. `/reset` shows a confirmation page, and its button deletes every user account. Do not set `DEV_TOOLS` in `src/.env` or in the Docker run; those must keep the dev routes off.
 
 ## Usage
 
@@ -50,11 +51,13 @@ Eventually this ends up being no more than "log right on in and check it out", b
 - `/auth/register` creates an account. Names are single words of letters, with no spaces. Email is required and is stored in lowercase.
 - `/auth/login` signs in with your email and password.
 - `/account` changes your email, phone number, or password, or deletes your account.
-- `/pantry` lists the food in a group. Owners and members can stock items (`/pantry/stock`) and consume them (`/pantry/consume`). Only the group owner can change details (`/pantry/edit`) or delete items (`/pantry/delete`).
+- `/pantry` lists the food in a group. Owners and members can stock items (`/pantry/stock`) and consume them (`/pantry/consume`). Only the group owner can change details (`/pantry/edit`) or delete items (`/pantry/delete`). On the stock page, enter a barcode and choose "Look up barcode" to fill the blank fields from Open Food Facts (needs `PRODUCT_LOOKUP=true`), or "Scan with camera" to read one with a desktop webcam on localhost.
 - `/group` shows a group and its members. `/group/new` creates a group. The owner can rename the group, manage its members, hand ownership to a member, and delete the group after typing its name. The initial group belongs to its owner alone, so it cannot be deleted or handed over.
 - The menu at the top right of each signed-in page links to your account and signs you out.
 
 `npm run start:dev` and `npm run start:build` serve the site on localhost only. Set `PORT` to use another port.
+
+Barcode lookups are the one exception to the local-only rule. When `PRODUCT_LOOKUP=true`, the server sends only the barcode digits to Open Food Facts (`world.openfoodfacts.org`) and stores the product name, quantity, and categories in your database. Open Food Facts data is licensed under the ODbL. The scanner is Quagga2, licensed under MIT, and is copied into the build from `node_modules`.
 
 Sessions end 60 minutes after the last request, and at most 24 hours after sign-in. Failed logins are limited per email and per client IP. After 5 failures in 15 minutes, that email or IP is blocked for 60 minutes. Sign-up attempts from public addresses are limited the same way. The counters are kept in memory and reset when the server restarts.
 
@@ -68,7 +71,7 @@ cd KitchenWarden
 ```
 
 ### Build and run the project
-This needs `src/.env` (see Setup, step 2).
+This needs `src/.env` (see Setup, step 2). The build also copies the scanner library from `node_modules` into `dist/`.
 
 ```bash
 npm run build
@@ -91,7 +94,7 @@ docker build -t kitchenwarden .
 docker run --rm -it --network host --env-file src/.env kitchenwarden
 ```
 
-`--network host` lets the container reach PostgreSQL and the website on `127.0.0.1`, so this works on Linux only. The container runs as the `node` user (uid 1000). Logs are written inside the container and are lost when it is removed.
+`--network host` lets the container reach PostgreSQL and the website on `127.0.0.1`, so this works on Linux only. If `PRODUCT_LOOKUP=true`, the container also needs outbound HTTPS to `world.openfoodfacts.org`. The container runs as the `node` user (uid 1000). Logs are written inside the container and are lost when it is removed.
 
 ### Run tests
 

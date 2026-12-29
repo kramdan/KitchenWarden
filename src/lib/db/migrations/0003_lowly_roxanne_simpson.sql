@@ -1,0 +1,1 @@
+ALTER TABLE "product_cache" ADD COLUMN "allergens" text[] DEFAULT '{}'::text[] NOT NULL;

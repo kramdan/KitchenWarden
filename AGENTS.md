@@ -29,7 +29,7 @@ Run commands from the repository root.
 - Start the server with `npm run start:dev` to run it.
 - Type-check the codebase before finishing a change to it.
 - Database reset and user reset are destructive. Do not run them without
-  explicit approval. The reset code in `src/dev` has no npm script. Its routes (`/health`, `/reset`) are in `src/routes/dev.ts` and mount only when `DEV_TOOLS=true`, which `npm run start:dev` sets.
+  explicit approval. The reset code in `src/dev` has no npm script. Its routes (`/health`, `/reset`, and the dev copy of the scanner library at `/assets/vendor/quagga2/quagga.min.js`) are in `src/routes/dev.ts` and mount only when `DEV_TOOLS=true`, which `npm run start:dev` sets. The build copies the scanner library into `dist/`.
 
 There is no lint or formatter. `npm test` runs the Node test runner (built-in
 `node:test`, no added dependencies) over `tests/*.test.ts`. Tests must not touch
@@ -52,6 +52,8 @@ of an unrelated change.
   import it first.
 - Never set `DEV_TOOLS` in `src/.env` or in the Docker env file. `npm run start:dev`
   sets it.
+- `PRODUCT_LOOKUP=true` turns on barcode lookups through Open Food Facts. It is off
+  by default.
 - Environment variables set in the shell take precedence over `src/.env`.
 - Docker: run `npm run build`, then `docker build -t kitchenwarden .`. The image
   runs `dist/main.js`. Pass the settings at run time with
@@ -93,16 +95,21 @@ of an unrelated change.
   dependency change.
 - Do not edit agent definitions, generated migrations, lockfiles, local config or
   data files, or binary assets unless the task requires it.
-- No network calls, telemetry, analytics, remote assets, or backend beyond the localhost-only Express server in `src/main.ts` (started by `npm run start:dev`, or `npm run start:build` after build). Local-first
-  is a product constraint, not an implementation detail.
+- No network calls, telemetry, analytics, or remote assets, except one opt-in
+  exception: when `PRODUCT_LOOKUP=true`, the server may call Open Food Facts to look
+  up a barcode. Browsers never contact remote hosts. The server stays localhost-only
+  (`src/main.ts`, started by `npm run start:dev` or `npm run start:build`). Local-first
+  is a product constraint, not an implementation detail, so this exception needs
+  review before it is widened.
 - Do not run database reset or user reset without explicit approval. Do not leave
   dev servers running.
 - Keep environments isolated. Do not change database names without discussing
   the migration impact.
 - Treat session and account handling (`src/lib/auth`, `src/routes/auth.ts`,
   `src/routes/account.ts`, and the password and rate-limit checks in
-  `src/lib/services/accountServices.ts` and `src/lib/services/groupServices.ts`)
-  as security-sensitive. Ask before changing their behavior.
+  `src/lib/services/accountServices.ts` and `src/lib/services/groupServices.ts`,
+  and the product lookup in `src/lib/services/productServices.ts`) as
+  security-sensitive. Ask before changing their behavior.
 
 ## Working style
 

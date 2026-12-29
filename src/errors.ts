@@ -44,7 +44,11 @@ export const REGISTER_BLOCKED = "Too many sign-up attempts. Try again later.";
 // Pantry messages.
 export const ENTER_AMOUNT = "Enter an amount greater than zero, with at most two decimal places.";
 export const ENTER_FOOD_NAME = "Enter a food name.";
-export const FOOD_NAME_FORMAT = "Food names may only use letters (A-Z), with single spaces between words.";
+export const FOOD_NAME_FORMAT = "Food names may use letters, digits, spaces, and the punctuation ' & , . ( ) % + / -.";
+export const BARCODE_INVALID = "Enter a valid barcode: 8, 12, 13, or 14 digits with a correct check digit.";
+export const PRODUCT_LOOKUP_OFF = "Barcode lookup is turned off on this server.";
+export const PRODUCT_NOT_FOUND = "No product was found for that barcode. Enter the details by hand.";
+export const PRODUCT_LOOKUP_FAILED = "The product lookup failed. Try again, or enter the details by hand.";
 export const CHOOSE_FOOD_TYPE = "Choose a food type.";
 export const CHOOSE_UNIT = "Choose a unit.";
 export const ENTER_EXPIRY_DATE = "Enter a valid expiry date.";
